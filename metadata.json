@@ -1,0 +1,6 @@
+{
+  "name": "BANKAY OS",
+  "description": "Extensión móvil de sistema operativo virtual para el ecosistema BANKAY JARVIS OS con escritorio HUD, ventanas virtuales y arquitectura preparada para REST y OwnAILoader.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

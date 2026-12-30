@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">BANKAY OS</string>
+    <string name="os_full_name">BANKAY OS Virtual</string>
+    <string name="os_edition">Fase 2 · Native Fusion 1.5.2</string>
+    <string name="status_unconfigured">SIN CONFIGURAR</string>
+    <string name="status_disconnected">DESCONECTADO</string>
+    <string name="status_ai_offline">OwnAILoader: INACTIVO</string>
+    <string name="ai_policy_notice">La inteligencia artificial depende exclusivamente de BANKAY Core y OwnAILoader. No se utilizan proveedores externos.</string>
+    <string name="action_close">Cerrar</string>
+    <string name="action_minimize">Minimizar</string>
+    <string name="action_maximize">Maximizar</string>
+    <string name="action_restore">Restaurar</string>
+    <string name="action_open_settings">Configurar enlace</string>
+    <string name="action_save">Guardar configuración</string>
+    <string name="action_clear">Limpiar configuración</string>
+    <string name="cd_app_launcher">Abrir menú de aplicaciones</string>
+    <string name="cd_desktop_home">Ir al escritorio BANKAY Desktop</string>
+    <string name="cd_notifications">Abrir centro de notificaciones</string>
+    <string name="cd_wallpaper">Fondo tecnológico BANKAY OS</string>
+    <string name="cd_command_banner">Banner holográfico del centro de mando</string>
+    <string name="cd_window_close">Cerrar ventana</string>
+    <string name="cd_window_minimize">Minimizar ventana</string>
+    <string name="cd_window_maximize">Alternar pantalla completa</string>
+    <string name="cd_lock_screen">Bloquear sesión visual</string>
+    <string name="qs_tile_jarvis_label">JARVIS OS</string>
+</resources>
