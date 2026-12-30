@@ -25,8 +25,8 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
-      - name: Install Android API 37
-        run: sdkmanager --channel=3 "platforms;android-37"
+      - name: Install Android API 36
+        run: sdkmanager "platforms;android-36"
       - name: Create temporary debug signing key
         run: >-
           keytool -genkeypair -v
