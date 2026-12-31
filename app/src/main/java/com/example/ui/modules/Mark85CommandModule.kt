@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,20 +46,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import com.example.R
 import com.example.ui.components.HudActionButton
 import com.example.ui.components.HudPanelCard
 import com.example.ui.components.HudSectionHeader
 import com.example.ui.components.HudStatusPill
+import com.example.ui.components.NervGraphicsCore
 import com.example.ui.components.TelemetryMetricTile
 import com.example.ui.model.BackendLinkState
 import com.example.ui.model.BankayAppId
@@ -108,12 +100,6 @@ fun Mark85CommandModule(
         }
     }
 
-    val previewPainter = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_command_banner_1798599459552)
-    } else {
-        null
-    }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -121,58 +107,42 @@ fun Mark85CommandModule(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Holographic Banner Header
+        // Native NERV graphics surface; no embedded browser or web renderer.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(16f / 8.5f)
+                .height(272.dp)
                 .clip(RoundedCornerShape(10.dp))
+                .background(tokens.glassPanel)
         ) {
-            AsyncImage(
-                model = R.drawable.img_command_banner_1798599459552,
-                contentDescription = stringResource(R.string.cd_command_banner),
-                placeholder = previewPainter,
-                error = previewPainter,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(Color.Black.copy(alpha = 0.85f), Color.Black.copy(alpha = 0.25f))
-                        )
-                    )
-                    .padding(16.dp)
+            NervGraphicsCore(phase = voice.phase, modifier = Modifier.align(Alignment.Center))
+            Column(
+                modifier = Modifier.align(Alignment.TopStart).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Column(
-                    modifier = Modifier.align(Alignment.CenterStart),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "DIVISIÓN TÁCTICA · CMD-03",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = tokens.accent
-                    )
-                    Text(
-                        text = "MARK85 Command",
-                        style = MaterialTheme.typography.displayMedium,
-                        color = tokens.textPrimary
-                    )
-                    HudStatusPill(
-                        label = when (state.backendLinkState) {
-                            is BackendLinkState.Reachable -> "HOST HTTP ${state.backendLinkState.httpCode}"
-                            is BackendLinkState.Ready -> "ENDPOINT PENDIENTE"
-                            is BackendLinkState.Checking -> "VERIFICANDO..."
-                            is BackendLinkState.Unreachable -> "DESCONECTADO"
-                            BackendLinkState.Unconfigured -> "SIN ENLACE ACTIVO"
-                        },
-                        dotColor = if (state.backendLinkState is BackendLinkState.Reachable) tokens.statusActive else tokens.statusWarning
-                    )
-                }
+                Text(
+                    text = "NERV · DIVISIÓN TÁCTICA · CMD-03",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tokens.accent
+                )
+                HudStatusPill(
+                    label = when (state.backendLinkState) {
+                        is BackendLinkState.Reachable -> "HOST HTTP ${state.backendLinkState.httpCode}"
+                        is BackendLinkState.Ready -> "ENDPOINT PENDIENTE"
+                        is BackendLinkState.Checking -> "VERIFICANDO..."
+                        is BackendLinkState.Unreachable -> "DESCONECTADO"
+                        BackendLinkState.Unconfigured -> "SIN ENLACE ACTIVO"
+                    },
+                    dotColor = if (state.backendLinkState is BackendLinkState.Reachable) tokens.statusActive else tokens.statusWarning
+                )
             }
         }
+
+        Text(
+            text = "NERV y los comandos del dispositivo funcionan localmente. El agente y las operaciones de cuenta requieren conexión.",
+            style = MaterialTheme.typography.bodySmall,
+            color = tokens.textSecondary
+        )
 
         // Controls
         HudPanelCard(accentBorder = true) {

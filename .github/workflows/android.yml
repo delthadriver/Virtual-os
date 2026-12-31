@@ -38,6 +38,8 @@ jobs:
           -keysize 2048
           -validity 10000
           -dname "CN=Android Debug,O=Android,C=US"
+      - name: Run local command routing tests
+        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests com.example.ExampleRobolectricTest
       - name: Build installable debug APK
         run: ./gradlew --no-daemon assembleDebug
       - name: Upload APK artifact

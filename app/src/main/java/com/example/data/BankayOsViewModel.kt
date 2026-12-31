@@ -683,6 +683,7 @@ class BankayOsViewModel(
     fun sendJarvisMessage(rawText: String) {
         val text = rawText.trim()
         if (text.isEmpty()) return
+        if (routeLocalCommand(text)) return
         val state = _uiState.value
         if (!state.canSendJarvisChat) {
             _uiState.update {
@@ -749,6 +750,47 @@ class BankayOsViewModel(
                     voiceController.notifyBackendFinished()
                 }
             }
+        }
+    }
+
+    private fun routeLocalCommand(rawText: String): Boolean {
+        val state = _uiState.value
+        return when (
+            val route = deviceCommandRouter.route(
+                rawCommand = rawText,
+                installedApps = state.installedApps,
+                hasPendingApprovalToken = !state.fusion.pendingApprovalToken.isNullOrBlank(),
+                onLaunchDeviceApp = ::launchDeviceApp
+            )
+        ) {
+            is DeviceCommandResult.Handled -> {
+                voiceController.setPhase(JarvisCorePhase.EXECUTING)
+                voiceController.setDeviceActionNote(route.spokenReply)
+                route.moduleToOpen?.let(::openApp)
+                appendChatBubble(isUser = true, text = rawText)
+                appendChatBubble(isUser = false, text = "[Acción local] ${route.spokenReply}")
+                _uiState.update {
+                    it.copy(fusion = it.fusion.copy(autonomousResponseNote = "[Acción local] ${route.spokenReply}"))
+                }
+                voiceController.speak(route.spokenReply)
+                appendAuditLog(
+                    actor = state.settings.operatorAlias,
+                    action = route.spokenReply,
+                    moduleCode = "AI-02"
+                )
+                true
+            }
+            DeviceCommandResult.ApprovePendingToken -> {
+                appendChatBubble(isUser = true, text = rawText)
+                approvePendingAgentAction(speakReply = true)
+                true
+            }
+            DeviceCommandResult.RejectPendingToken -> {
+                appendChatBubble(isUser = true, text = rawText)
+                rejectPendingAgentAction(speakReply = true)
+                true
+            }
+            DeviceCommandResult.ForwardToBackend -> false
         }
     }
 
@@ -827,64 +869,30 @@ class BankayOsViewModel(
 
     // --- JARVIS Voice Mode (Manual + Modo Live + Free Hand standby + Device Command Router) ---
     private fun handleIncomingVoiceUtterance(rawText: String) {
+        if (routeLocalCommand(rawText)) return
         val state = _uiState.value
-        val hasPendingToken = !state.fusion.pendingApprovalToken.isNullOrBlank()
-        when (
-            val route = deviceCommandRouter.route(
-                rawCommand = rawText,
-                installedApps = state.installedApps,
-                hasPendingApprovalToken = hasPendingToken,
-                onLaunchDeviceApp = ::launchDeviceApp
-            )
-        ) {
-            is DeviceCommandResult.Handled -> {
-                voiceController.setPhase(JarvisCorePhase.EXECUTING)
-                voiceController.setDeviceActionNote(route.spokenReply)
-                route.moduleToOpen?.let { openApp(it) }
-                appendChatBubble(isUser = true, text = rawText)
-                appendChatBubble(isUser = false, text = "[Acción local] ${route.spokenReply}")
-                voiceController.speak(route.spokenReply)
-                appendAuditLog(
-                    actor = "JARVIS-VOICE",
-                    action = route.spokenReply,
-                    moduleCode = "AI-02"
-                )
+        voiceController.setDeviceActionNote(null)
+        if (state.voiceTargetAgent) {
+            if (!state.hasSessionCredentials) {
+                val msg = "Conecta tu sesión en Ajustes para enviar órdenes al agente autónomo."
+                voiceController.speak(msg)
+                _uiState.update { it.copy(chatError = msg) }
+                return
             }
-            DeviceCommandResult.ApprovePendingToken -> {
-                voiceController.setPhase(JarvisCorePhase.EXECUTING)
-                appendChatBubble(isUser = true, text = rawText)
-                approvePendingAgentAction(speakReply = true)
+            voiceController.setPhase(JarvisCorePhase.EXECUTING)
+            appendChatBubble(isUser = true, text = rawText)
+            fusionCoordinator.sendAutonomousGoal(rawText) { reply ->
+                appendChatBubble(isUser = false, text = "[Agente AA] $reply")
+                voiceController.speak(reply)
             }
-            DeviceCommandResult.RejectPendingToken -> {
-                voiceController.setPhase(JarvisCorePhase.EXECUTING)
-                appendChatBubble(isUser = true, text = rawText)
-                rejectPendingAgentAction(speakReply = true)
+        } else {
+            if (!state.canSendJarvisChat) {
+                val msg = "Canal BANKAY Core aún no está listo. Verifica la conexión y tu sesión."
+                _uiState.update { it.copy(chatError = msg) }
+                voiceController.speak(msg)
+                return
             }
-            DeviceCommandResult.ForwardToBackend -> {
-                voiceController.setDeviceActionNote(null)
-                if (state.voiceTargetAgent) {
-                    if (!state.hasSessionCredentials) {
-                        val msg = "Conecta tu sesión en Ajustes para enviar órdenes al agente autónomo."
-                        voiceController.speak(msg)
-                        _uiState.update { it.copy(chatError = msg) }
-                        return
-                    }
-                    voiceController.setPhase(JarvisCorePhase.EXECUTING)
-                    appendChatBubble(isUser = true, text = rawText)
-                    fusionCoordinator.sendAutonomousGoal(rawText) { reply ->
-                        appendChatBubble(isUser = false, text = "[Agente AA] $reply")
-                        voiceController.speak(reply)
-                    }
-                } else {
-                    if (!state.canSendJarvisChat) {
-                        val msg = "Canal BANKAY Core aún no está listo. Verifica la conexión y tu sesión."
-                        _uiState.update { it.copy(chatError = msg) }
-                        voiceController.speak(msg)
-                        return
-                    }
-                    sendJarvisMessage(rawText)
-                }
-            }
+            sendJarvisMessage(rawText)
         }
     }
 
@@ -944,7 +952,10 @@ class BankayOsViewModel(
         appendChatBubble(isUser = false, text = "[Cancelado] $reply")
         if (speakReply) voiceController.speak(reply)
     }
-    fun sendAutonomousGoal(goalText: String) = fusionCoordinator.sendAutonomousGoal(goalText)
+    fun sendAutonomousGoal(goalText: String) {
+        if (routeLocalCommand(goalText)) return
+        fusionCoordinator.sendAutonomousGoal(goalText)
+    }
     fun stopAutonomousAgent() = fusionCoordinator.stopAutonomousAgent()
     fun createPairingLink() = fusionCoordinator.createPairingLink()
     fun startLogin2Fa(login: String, password: String) = fusionCoordinator.startLogin2Fa(login, password)
