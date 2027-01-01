@@ -251,6 +251,45 @@ fun DesktopWorkspace(
             }
         }
 
+        HudPanelCard(accentBorder = true, padding = 14.dp) {
+            HudSectionHeader(
+                code = "EJECUCIÓN PRIMARIA",
+                title = "Plan único offline-first"
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = tokens.statusActive.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, tokens.statusActive)
+                ) {
+                    Text(
+                        text = "ACTIVO",
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tokens.statusActive
+                    )
+                }
+                Text(
+                    text = "Portando módulos a superficies NERV nativas",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = tokens.textPrimary
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Sin delegación · una sola cadena de trabajo · instalación verificada al cerrar cada bloque",
+                style = MaterialTheme.typography.labelSmall,
+                color = tokens.textSecondary
+            )
+        }
+
         // Open / Minimized Windows Task Strip (if any)
         if (state.windows.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
