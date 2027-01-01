@@ -1,6 +1,7 @@
 package com.example.ui.modules
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
@@ -20,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,6 +56,7 @@ fun ErpModule(
     val dashboard = fusion.erpDashboard
     val canSync = state.settings.backendBaseUrl.isNotBlank() && state.hasSessionCredentials
     var query by remember { mutableStateOf("") }
+    var selectedModuleKey by remember { mutableStateOf("dashboard") }
 
     val filteredModules = remember(query) {
         val q = query.trim().lowercase()
@@ -59,6 +64,10 @@ fun ErpModule(
         else BankayErpRegistry.modules.filter {
             it.label.lowercase().contains(q) || it.key.lowercase().contains(q) || it.code.lowercase().contains(q)
         }
+    }
+    val selectedModule = remember(selectedModuleKey) {
+        BankayErpRegistry.modules.firstOrNull { it.key == selectedModuleKey }
+            ?: BankayErpRegistry.modules.first()
     }
 
     Column(
@@ -199,8 +208,12 @@ fun ErpModule(
                 if (idx > 0) {
                     HorizontalDivider(thickness = 1.dp, color = tokens.hairline.copy(alpha = 0.45f))
                 }
+                val selected = mod.key == selectedModule.key
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { selectedModuleKey = mod.key }
+                        .padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -208,7 +221,7 @@ fun ErpModule(
                         Text(
                             text = "${mod.code} · ${mod.label}",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = tokens.textPrimary
+                            color = if (selected) tokens.accentSoft else tokens.textPrimary
                         )
                         Text(
                             text = "${mod.readCap} / ${mod.writeCap}",
@@ -221,6 +234,43 @@ fun ErpModule(
                         dotColor = if (health?.ok == true) tokens.statusActive else tokens.statusIdle
                     )
                 }
+            }
+        }
+
+        HudPanelCard(accentBorder = true) {
+            HudSectionHeader(
+                code = "MÓDULO SELECCIONADO",
+                title = "${selectedModule.code} · ${selectedModule.label}"
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TelemetryMetricTile(
+                    label = "LECTURA",
+                    value = selectedModule.readCap,
+                    valueColor = tokens.statusActive,
+                    modifier = Modifier.weight(1f)
+                )
+                TelemetryMetricTile(
+                    label = "ESCRITURA",
+                    value = selectedModule.writeCap,
+                    valueColor = tokens.statusWarning,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(8.dp),
+                color = tokens.glassPanel,
+                border = BorderStroke(1.dp, tokens.hairline)
+            ) {
+                Text(
+                    text = "Las operaciones de escritura no se habilitan hasta verificar el endpoint, los permisos de sesión y una confirmación explícita del operador.",
+                    modifier = Modifier.padding(12.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.textSecondary
+                )
             }
         }
 
