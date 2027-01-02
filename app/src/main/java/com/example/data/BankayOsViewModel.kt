@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.api.ApiCallResult
 import com.example.data.api.BankayDataRepository
+import com.example.data.api.BankayEcosystemRepository
 import com.example.data.api.BankayFusionRepository
 import com.example.data.api.BankayRepository
 import com.example.data.api.BankayRestClientFactory
@@ -54,6 +55,7 @@ class BankayOsViewModel(
     private val deviceCommandRouter = DeviceCommandRouter(application.applicationContext)
     private val bankayRepository: BankayRepository = BankayDataRepository()
     private val fusionRepository = BankayFusionRepository()
+    private val ecosystemRepository = BankayEcosystemRepository()
 
     private val voiceController = JarvisVoiceController(application.applicationContext) { transcript ->
         handleIncomingVoiceUtterance(transcript)
@@ -95,6 +97,7 @@ class BankayOsViewModel(
     val uiState: StateFlow<BankayOsUiState> = _uiState.asStateFlow()
 
     private var autoHealthChecked = false
+    private var bootMenuCheckedOnStart = false
 
     private val fusionCoordinator = BankayFusionCoordinator(
         scope = viewModelScope,
@@ -117,6 +120,16 @@ class BankayOsViewModel(
                 )
             }
         }
+    )
+
+    private val ecosystemCoordinator = BankayEcosystemCoordinator(
+        scope = viewModelScope,
+        uiState = _uiState,
+        repository = ecosystemRepository,
+        nonceProvider = { sessionWpNonce },
+        authProvider = { sessionAuthorization },
+        onAudit = ::appendAuditLog,
+        exportDirProvider = { java.io.File(getApplication<Application>().cacheDir, "bankay_exports") }
     )
 
     init {
@@ -158,6 +171,12 @@ class BankayOsViewModel(
                         backendLinkState = linkState,
                         ownAiState = aiState
                     )
+                }
+                if (!bootMenuCheckedOnStart) {
+                    bootMenuCheckedOnStart = true
+                    if (loaded.bootMenuEnabled) {
+                        _uiState.update { it.copy(isBootMenuVisible = true) }
+                    }
                 }
                 if (!autoHealthChecked && loaded.backendBaseUrl.isNotBlank()) {
                     autoHealthChecked = true
@@ -316,37 +335,39 @@ class BankayOsViewModel(
         _uiState.update { it.copy(isLauncherOpen = false) }
     }
 
+    fun showBootMenu() {
+        _uiState.update { it.copy(isBootMenuVisible = true, isLauncherOpen = false) }
+    }
+
+    fun dismissBootMenu(targetApp: BankayAppId? = null) {
+        _uiState.update { it.copy(isBootMenuVisible = false) }
+        if (targetApp != null && targetApp != BankayAppId.DESKTOP) {
+            openApp(targetApp)
+        } else if (targetApp == BankayAppId.DESKTOP) {
+            minimizeAllWindows()
+        }
+    }
+
+    fun probeConnectedModules() {
+        checkBridgeHealth()
+        fetchStoreConfig()
+        fetchOwnAiNativeStatus()
+        if (_uiState.value.hasSessionCredentials) {
+            fetchCoreAiStatus()
+            fetchOsGates()
+            fetchJarvis5Ops()
+            fetchStoreAccountAndVendors()
+            fetchAdminAndSystemDiagnostics()
+            fetchProRolesAndAudit()
+        }
+    }
+
     fun setSessionLocked(locked: Boolean) {
         _uiState.update { it.copy(isSessionLocked = locked, isLauncherOpen = false) }
         appendAuditLog(
             actor = _uiState.value.settings.operatorAlias,
             action = if (locked) "Bloqueo visual de sesión activado." else "Sesión visual desbloqueada.",
             moduleCode = "CFG-10"
-        )
-    }
-
-    fun setNotificationFilter(category: NotificationCategory) {
-        _uiState.update { it.copy(notificationFilter = category) }
-    }
-
-    fun markNotificationRead(id: String) {
-        _uiState.update { state ->
-            state.copy(notifications = state.notifications.map { if (it.id == id) it.copy(isRead = true) else it })
-        }
-    }
-
-    fun markAllNotificationsRead() {
-        _uiState.update { state ->
-            state.copy(notifications = state.notifications.map { it.copy(isRead = true) })
-        }
-    }
-
-    fun clearNotifications() {
-        _uiState.update { it.copy(notifications = emptyList()) }
-        appendAuditLog(
-            actor = _uiState.value.settings.operatorAlias,
-            action = "Centro de notificaciones limpiado.",
-            moduleCode = "EVT-09"
         )
     }
 
@@ -927,8 +948,84 @@ class BankayOsViewModel(
     // --- Delegated BANKAY-JARVIS-OS 1.5.2 Native Fusion actions ---
     fun fetchOwnAiNativeStatus() = fusionCoordinator.fetchOwnAiNativeStatus()
     fun fetchMarketOverview(forceRefresh: Boolean = false) = fusionCoordinator.fetchMarketOverview(forceRefresh)
+    fun fetchMarketMetrics() = fusionCoordinator.fetchMarketMetrics()
+    fun fetchProductDetailAndOrderBook(productId: Int) = fusionCoordinator.fetchProductDetailAndOrderBook(productId)
+    fun clearSelectedProductDetail() = fusionCoordinator.clearSelectedProductDetail()
+    fun fetchFxData(currency: String = "USD") = fusionCoordinator.fetchFxData(currency)
+    fun fetchExchangeData(direction: String = "all") = fusionCoordinator.fetchExchangeData(direction)
+    fun placeMarketOrder(productId: Int, side: String, price: Double, quantity: Double) =
+        fusionCoordinator.placeMarketOrder(productId, side, price, quantity)
+    fun cancelMarketOrder(orderId: Int) = fusionCoordinator.cancelMarketOrder(orderId)
+    fun extendMarketOrder(orderId: Int) = fusionCoordinator.extendMarketOrder(orderId)
+    fun prepareMarketQuote(quoteId: Int) = fusionCoordinator.prepareMarketQuote(quoteId)
+    fun confirmMarketTrade(tradeId: Int) = fusionCoordinator.confirmMarketTrade(tradeId)
     fun fetchMiMatches() = fusionCoordinator.fetchMiMatches()
+    fun acceptMiMatch(matchId: Int) = fusionCoordinator.acceptMiMatch(matchId)
+    fun completeMiMatch(matchId: Int) = fusionCoordinator.completeMiMatch(matchId)
+    fun fetchMiPortfolio(userId: Int) = fusionCoordinator.fetchMiPortfolio(userId)
+    fun fetchMarketLiveStatus() = fusionCoordinator.fetchMarketLiveStatus()
+    fun clearMarketFeedback() = fusionCoordinator.clearMarketFeedback()
+    fun fetchServiceTree() = fusionCoordinator.fetchServiceTree()
+    fun runServiceCapability(capability: String, input: Map<String, String> = emptyMap(), confirmed: Boolean = true) =
+        fusionCoordinator.runServiceCapability(capability, input, confirmed)
+    fun clearServiceRunResult() = fusionCoordinator.clearServiceRunResult()
     fun fetchErpStatusAndDashboard() = fusionCoordinator.fetchErpStatusAndDashboard()
+    fun fetchErpContexts() = ecosystemCoordinator.fetchErpContexts()
+    fun selectErpContext(companyId: Int, unitId: Int) = ecosystemCoordinator.selectErpContext(companyId, unitId)
+    fun runErpBootstrap(limit: Int = 80, siteCompany: Boolean = true) = ecosystemCoordinator.runErpBootstrap(limit, siteCompany)
+    fun runErpCompanySetup(currency: String = "CUP", year: Int? = null, month: Int? = null) =
+        ecosystemCoordinator.runErpCompanySetup(currency, year, month)
+    fun fetchErpIntegrity() = ecosystemCoordinator.fetchErpIntegrity()
+    fun fetchErpModuleDetail(moduleKey: String) = ecosystemCoordinator.fetchErpModuleDetail(moduleKey)
+    fun runErpWorkbenchPayload(moduleKey: String, actionKey: String, fields: Map<String, Any?>) =
+        ecosystemCoordinator.runErpWorkbenchPayload(moduleKey, actionKey, fields)
+    fun fetchErpStandardReport(reportKey: String) = ecosystemCoordinator.fetchErpStandardReport(reportKey)
+    fun exportErpReportCsv(reportKey: String) = ecosystemCoordinator.exportErpReportCsv(reportKey)
+    fun fetchEfePreview(period: String, modelCodes: List<String>) = ecosystemCoordinator.fetchEfePreview(period, modelCodes)
+    fun validateEfeModel(period: String, modelCode: String) = ecosystemCoordinator.validateEfeModel(period, modelCode)
+    fun downloadEfePdf(period: String, modelCodes: List<String>) = ecosystemCoordinator.downloadEfePdf(period, modelCodes)
+    fun downloadEfeXml(period: String, modelCodes: List<String>) = ecosystemCoordinator.downloadEfeXml(period, modelCodes)
+    fun emailEfePdf(period: String, modelCodes: List<String>) = ecosystemCoordinator.emailEfePdf(period, modelCodes)
+    fun fetchStoreConfig() = ecosystemCoordinator.fetchStoreConfig()
+    fun fetchStoreProducts(search: String? = null) = ecosystemCoordinator.fetchStoreProducts(search)
+    fun fetchStoreAccountAndVendors() = ecosystemCoordinator.fetchStoreAccountAndVendors()
+    fun fetchVendorRelations(vendorId: Int) = ecosystemCoordinator.fetchVendorRelations(vendorId)
+    fun createRelationship(relationType: String, ownerUserId: Int, relatedUserId: Int) =
+        ecosystemCoordinator.createRelationship(relationType, ownerUserId, relatedUserId)
+    fun deleteRelationship(relationshipId: Int, refreshVendorId: Int? = null) =
+        ecosystemCoordinator.deleteRelationship(relationshipId, refreshVendorId)
+    fun fetchDeliveryData() = ecosystemCoordinator.fetchDeliveryData()
+    fun fetchDeliveryFeeContext(orderId: Int, feeToken: String) = ecosystemCoordinator.fetchDeliveryFeeContext(orderId, feeToken)
+    fun submitDeliveryFeeOffer(orderId: Int, feeToken: String, party: String, amount: Double?, cancel: Boolean = false) =
+        ecosystemCoordinator.submitDeliveryFeeOffer(orderId, feeToken, party, amount, cancel)
+    fun decideDeliveryFee(orderId: Int, feeToken: String, decision: String) =
+        ecosystemCoordinator.decideDeliveryFee(orderId, feeToken, decision)
+    fun releaseDeliveryFee(orderId: Int, feeToken: String) =
+        ecosystemCoordinator.releaseDeliveryFee(orderId, feeToken)
+    fun setDriverLocation(driverEmail: String, latitude: Double, longitude: Double, speed: Double) =
+        ecosystemCoordinator.setDriverLocation(driverEmail, latitude, longitude, speed)
+    fun setTrackMeStatus(driverEmail: String, trackMeStatus: Boolean) =
+        ecosystemCoordinator.setTrackMeStatus(driverEmail, trackMeStatus)
+    fun fetchJarvis5Ops() = ecosystemCoordinator.fetchJarvis5Ops()
+    fun planJarvis5Mission(message: String) = ecosystemCoordinator.planJarvis5Mission(message)
+    fun approveJarvis5Mission(missionId: String) = ecosystemCoordinator.approveJarvis5Mission(missionId)
+    fun executeJarvis5Mission(missionId: String) = ecosystemCoordinator.executeJarvis5Mission(missionId)
+    fun stopJarvis5Mission(missionId: String) = ecosystemCoordinator.stopJarvis5Mission(missionId)
+    fun chatJarvis5(message: String) = ecosystemCoordinator.chatJarvis5(message)
+    fun fetchJarvis5Receipt(receiptId: String) = ecosystemCoordinator.fetchJarvis5Receipt(receiptId)
+    fun diagnoseJarvis5Repair() = ecosystemCoordinator.diagnoseJarvis5Repair()
+    fun applyJarvis5Repair(kind: String) = ecosystemCoordinator.applyJarvis5Repair(kind)
+    fun rollbackJarvis5Repair(backupId: String) = ecosystemCoordinator.rollbackJarvis5Repair(backupId)
+    fun fetchCouncilAgents() = ecosystemCoordinator.fetchCouncilAgents()
+    fun askCouncil(text: String) = ecosystemCoordinator.askCouncil(text)
+    fun fetchSiteIntelligence(scan: Boolean = false) = ecosystemCoordinator.fetchSiteIntelligence(scan)
+    fun fetchChannelParityAndAccess() = ecosystemCoordinator.fetchChannelParityAndAccess()
+    fun createChannelLinkCode(channel: String = "telegram") = ecosystemCoordinator.createChannelLinkCode(channel)
+    fun fetchAdminAndSystemDiagnostics() = ecosystemCoordinator.fetchAdminAndSystemDiagnostics()
+    fun dispatchUnifiedContract(capability: String, rawInputJson: String = "{}") =
+        ecosystemCoordinator.dispatchUnifiedContract(capability, rawInputJson)
+    fun fetchArcadeAndAiContent() = ecosystemCoordinator.fetchArcadeAndAiContent()
+    fun generateAiContentForDate(date: String) = ecosystemCoordinator.generateAiContentForDate(date)
     fun fetchProRolesAndAudit() = fusionCoordinator.fetchProRolesAndAudit()
     fun fetchOsGates() = fusionCoordinator.fetchOsGates()
     fun fetchMark85Status() = fusionCoordinator.fetchMark85Status()
@@ -949,6 +1046,19 @@ class BankayOsViewModel(
     fun createPairingLink() = fusionCoordinator.createPairingLink()
     fun startLogin2Fa(login: String, password: String) = fusionCoordinator.startLogin2Fa(login, password)
     fun checkLogin2FaStatus() = fusionCoordinator.checkLogin2FaStatus()
+    fun fetchOwnAiConfig() = ecosystemCoordinator.fetchOwnAiConfig()
+    fun saveOwnAiConfig(enabled: Boolean) = ecosystemCoordinator.saveOwnAiConfig(enabled)
+    fun testOwnAiPrompt(prompt: String) = ecosystemCoordinator.testOwnAiPrompt(prompt)
+    fun fetchJarvisTasks() = ecosystemCoordinator.fetchJarvisTasks()
+    fun fetchAiBridgeContext() = ecosystemCoordinator.fetchAiBridgeContext()
+    fun linkTelegramViaAiBridge(code: String) = ecosystemCoordinator.linkTelegramViaAiBridge(code)
+    fun callAiOperatorBridge(
+        route: String,
+        action: String,
+        message: String,
+        bearerTokenRam: String? = null,
+        callbackData: String? = null
+    ) = ecosystemCoordinator.callAiOperatorBridge(route, action, message, bearerTokenRam, callbackData)
 
     fun handleSystemBack(): Boolean {
         val state = _uiState.value

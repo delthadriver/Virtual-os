@@ -15,7 +15,7 @@
     <string name="action_clear">Limpiar configuración</string>
     <string name="cd_app_launcher">Abrir menú de aplicaciones</string>
     <string name="cd_desktop_home">Ir al escritorio BANKAY Desktop</string>
-    <string name="cd_notifications">Abrir centro de notificaciones</string>
+    <string name="cd_services_tree">Abrir árbol dinámico de servicios</string>
     <string name="cd_wallpaper">Fondo tecnológico BANKAY OS</string>
     <string name="cd_command_banner">Banner holográfico del centro de mando</string>
     <string name="cd_window_close">Cerrar ventana</string>

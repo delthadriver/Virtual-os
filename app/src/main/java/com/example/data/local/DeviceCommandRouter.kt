@@ -65,8 +65,14 @@ class DeviceCommandRouter(private val context: Context) {
                     return DeviceCommandResult.Handled("Abriendo PRO Command Center.", BankayAppId.PRO_COMMAND)
                 openTarget.contains("core") || openTarget.contains("nucleo") ->
                     return DeviceCommandResult.Handled("Abriendo BANKAY Core.", BankayAppId.CORE)
-                openTarget.contains("alertas") || openTarget.contains("notificaciones") ->
-                    return DeviceCommandResult.Handled("Abriendo centro de notificaciones.", BankayAppId.NOTIFICATIONS)
+                openTarget.contains("servicio") || openTarget.contains("plugin") || openTarget.contains("capacidad") || openTarget.contains("arbol") ->
+                    return DeviceCommandResult.Handled("Abriendo el Árbol de Servicios.", BankayAppId.SERVICE_TREE)
+                openTarget.contains("tienda") || openTarget.contains("vendedor") || openTarget.contains("dokan") ->
+                    return DeviceCommandResult.Handled("Abriendo Tienda y Vendedores.", BankayAppId.STOREFRONT)
+                openTarget.contains("delivery") || openTarget.contains("reparto") || openTarget.contains("envio") ->
+                    return DeviceCommandResult.Handled("Abriendo Delivery Unificado.", BankayAppId.DELIVERY)
+                openTarget.contains("mision") || openTarget.contains("consejo") || openTarget.contains("site") || openTarget.contains("diagnostico") ->
+                    return DeviceCommandResult.Handled("Abriendo JARVIS5 y Consejo IA.", BankayAppId.COUNCIL_OPS)
                 openTarget.contains("ajustes del telefono") || openTarget.contains("configuracion del telefono") -> {
                     launchIntent(Intent(Settings.ACTION_SETTINGS))
                     return DeviceCommandResult.Handled("Abriendo ajustes del teléfono.")

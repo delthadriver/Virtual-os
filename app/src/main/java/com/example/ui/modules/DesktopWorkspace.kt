@@ -69,8 +69,24 @@ fun DesktopWorkspace(
     onToggleLiveMode: () -> Unit,
     onToggleFreeHandMode: () -> Unit,
     onStopVoice: () -> Unit,
+    onOpenStoreSync: () -> Unit = { onOpenApp(BankayAppId.STOREFRONT) },
     modifier: Modifier = Modifier
 ) {
+    if (state.settings.jarvisFrontendEnabled) {
+        JarvisFrontendDashboard(
+            state = state,
+            isWideScreen = isWideScreen,
+            onOpenApp = onOpenApp,
+            onFocusWindow = onFocusWindow,
+            onToggleLiveMode = onToggleLiveMode,
+            onToggleFreeHandMode = onToggleFreeHandMode,
+            onStopVoice = onStopVoice,
+            onOpenStoreSync = onOpenStoreSync,
+            modifier = modifier
+        )
+        return
+    }
+
     val tokens = BankayTheme.tokens
     val context = LocalContext.current
     val voice = state.voiceState
@@ -319,11 +335,7 @@ fun DesktopWorkspace(
                             app = app,
                             isOpen = state.windows.any { it.appId == app },
                             isServerDenied = state.isAppPermittedByServer(app) == false,
-                            badgeCount = if (app == BankayAppId.NOTIFICATIONS) {
-                                state.unreadNotificationsCount
-                            } else {
-                                0
-                            },
+                            badgeCount = 0,
                             onClick = { onOpenApp(app) },
                             modifier = Modifier.weight(1f)
                         )

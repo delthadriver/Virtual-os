@@ -9,21 +9,32 @@ import com.example.ui.model.BankayFusionState
 import com.example.ui.model.BankayOsUiState
 import com.example.ui.model.ErpDashboardSnapshot
 import com.example.ui.model.ErpHealthSnapshot
+import com.example.ui.model.FxRateSnapshot
 import com.example.ui.model.Login2FaChallengeSnapshot
 import com.example.ui.model.MarketBreadthSnapshot
 import com.example.ui.model.MarketCountdownSnapshot
+import com.example.ui.model.MarketLiveStatusSnapshot
 import com.example.ui.model.MarketMoverSnapshot
+import com.example.ui.model.MarketOrderSnapshot
+import com.example.ui.model.MarketProductDetailSnapshot
+import com.example.ui.model.MarketQuoteSnapshot
 import com.example.ui.model.MarketSectorSnapshot
+import com.example.ui.model.MarketSignalSnapshot
 import com.example.ui.model.MarketTerminalSnapshot
+import com.example.ui.model.MarketTradeSnapshot
 import com.example.ui.model.MasterControlSnapshot
 import com.example.ui.model.MiMatchSnapshot
 import com.example.ui.model.NotificationCategory
 import com.example.ui.model.NotificationSeverity
+import com.example.ui.model.OrderBookLevelSnapshot
 import com.example.ui.model.OsGateSnapshot
 import com.example.ui.model.OwnAiNativeSnapshot
 import com.example.ui.model.PairingLinkSnapshot
 import com.example.ui.model.RemoteAuditItem
 import com.example.ui.model.RoleCapabilitiesSnapshot
+import com.example.ui.model.ServiceCapabilitySnapshot
+import com.example.ui.model.ServicePluginSnapshot
+import com.example.ui.model.ServiceTreeSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -228,6 +239,633 @@ class BankayFusionCoordinator(
                 is ApiCallResult.Failure -> {
                     updateFusion { it.copy(isLoadingMarket = false, marketError = res.message) }
                 }
+            }
+        }
+    }
+
+    fun fetchMarketMetrics() {
+        val (baseUrl, tls) = baseUrlAndTls() ?: run {
+            updateFusion { it.copy(marketError = "Configura la URL base primero.") }
+            return
+        }
+        updateFusion { it.copy(isLoadingMarket = true, marketError = null) }
+        scope.launch {
+            when (val res = repository.fetchMarketMetricsRaw(baseUrl, tls)) {
+                is ApiCallResult.Success -> {
+                    val arr = res.data.optJSONArray("metrics") ?: res.data.optJSONArray("rows") ?: JSONArray()
+                    val products = buildList {
+                        for (i in 0 until arr.length()) {
+                            val obj = arr.optJSONObject(i) ?: continue
+                            add(
+                                MarketMoverSnapshot(
+                                    id = obj.optLong("product_id", obj.optLong("id", (i + 1).toLong())),
+                                    name = obj.optString("name").ifBlank { obj.optString("title") }.ifBlank { "Producto #${obj.optLong("id")}" },
+                                    category = obj.optString("category").ifBlank { obj.optString("sector") }.ifBlank { "General" },
+                                    price = obj.optDouble("price", obj.optDouble("last_price", 0.0)),
+                                    deltaPct = obj.optDouble("delta_pct", obj.optDouble("change_pct", 0.0))
+                                )
+                            )
+                        }
+                    }
+                    updateFusion { it.copy(marketMetricsProducts = products, isLoadingMarket = false, marketError = null) }
+                    onAudit(uiState.value.settings.operatorAlias, "GET /market/terminal/metrics OK (${products.size})", "MKT-05")
+                }
+                is ApiCallResult.Failure -> updateFusion { it.copy(isLoadingMarket = false, marketError = res.message) }
+            }
+        }
+    }
+
+    fun fetchProductDetailAndOrderBook(productId: Int) {
+        val (baseUrl, tls) = baseUrlAndTls() ?: return
+        updateFusion { it.copy(isLoadingMarket = true, marketError = null) }
+        scope.launch {
+            when (val res = repository.fetchMarketProductDetailRaw(baseUrl, tls, productId)) {
+                is ApiCallResult.Success -> {
+                    val obj = res.data
+                    val p = obj.optJSONObject("product") ?: JSONObject()
+                    val sig = obj.optJSONObject("signal") ?: JSONObject()
+                    val book = obj.optJSONObject("book") ?: JSONObject()
+                    val bids = parseBookLevels(book.optJSONArray("bids") ?: book.optJSONArray("buys"))
+                    val asks = parseBookLevels(book.optJSONArray("asks") ?: book.optJSONArray("sells"))
+                    val spark = buildList {
+                        val sp = obj.opt("sparkline")
+                        when (sp) {
+                            is JSONArray -> {
+                                for (i in 0 until sp.length()) {
+                                    val v = sp.optDouble(i, Double.NaN)
+                                    if (!v.isNaN()) add(v.toFloat())
+                                }
+                            }
+                            is JSONObject -> {
+                                val pts = sp.optJSONArray("points") ?: sp.optJSONArray("values") ?: JSONArray()
+                                for (i in 0 until pts.length()) {
+                                    val v = pts.optDouble(i, Double.NaN)
+                                    if (!v.isNaN()) add(v.toFloat())
+                                }
+                            }
+                        }
+                    }
+                    val detail = MarketProductDetailSnapshot(
+                        productId = productId,
+                        name = p.optString("name").ifBlank { p.optString("title") }.ifBlank { "Producto #$productId" },
+                        price = p.optDouble("price", p.optDouble("last_price", 0.0)),
+                        category = p.optString("category").ifBlank { "—" },
+                        signalLabel = sig.optString("direction").ifBlank { sig.optString("label") }.ifBlank { "neutral" },
+                        deltaPct = p.optDouble("delta_pct", sig.optDouble("delta_pct", 0.0)),
+                        sparkline = spark,
+                        bids = bids,
+                        asks = asks,
+                        rawSummary = sig.optString("summary").ifBlank { p.optString("status") }
+                    )
+                    updateFusion { it.copy(selectedProductDetail = detail, isLoadingMarket = false) }
+                    onAudit(uiState.value.settings.operatorAlias, "GET /market/terminal/product/$productId OK", "MKT-05")
+                }
+                is ApiCallResult.Failure -> {
+                    // Fallback to direct orderbook endpoint if detail route fails
+                    when (val ob = repository.fetchOrderBookRaw(baseUrl, tls, productId)) {
+                        is ApiCallResult.Success -> {
+                            val book = ob.data.optJSONObject("book") ?: ob.data
+                            val detail = MarketProductDetailSnapshot(
+                                productId = productId,
+                                name = "Producto #$productId",
+                                price = 0.0,
+                                category = "Orderbook",
+                                signalLabel = "—",
+                                deltaPct = 0.0,
+                                sparkline = emptyList(),
+                                bids = parseBookLevels(book.optJSONArray("bids") ?: book.optJSONArray("buys")),
+                                asks = parseBookLevels(book.optJSONArray("asks") ?: book.optJSONArray("sells")),
+                                rawSummary = "Libro cargado desde /market/orderbook/$productId"
+                            )
+                            updateFusion { it.copy(selectedProductDetail = detail, isLoadingMarket = false, marketError = null) }
+                        }
+                        is ApiCallResult.Failure -> updateFusion { it.copy(isLoadingMarket = false, marketError = res.message) }
+                    }
+                }
+            }
+        }
+    }
+
+    fun clearSelectedProductDetail() {
+        updateFusion { it.copy(selectedProductDetail = null) }
+    }
+
+    fun fetchFxData(currency: String = "USD") {
+        val (baseUrl, tls) = baseUrlAndTls() ?: run {
+            updateFusion { it.copy(marketError = "Configura la URL base primero.") }
+            return
+        }
+        updateFusion { it.copy(isLoadingMarket = true, marketError = null) }
+        scope.launch {
+            var err: String? = null
+            when (val res = repository.fetchFxMarketRaw(baseUrl, tls, null)) {
+                is ApiCallResult.Success -> {
+                    val rows = res.data.optJSONArray("rates")
+                        ?: res.data.optJSONArray("rows")
+                        ?: res.data.optJSONArray("currencies")
+                    val parsed = mutableListOf<FxRateSnapshot>()
+                    if (rows != null) {
+                        for (i in 0 until rows.length()) {
+                            val o = rows.optJSONObject(i) ?: continue
+                            val cur = o.optString("currency").ifBlank { o.optString("code") }.ifBlank { "—" }
+                            parsed.add(
+                                FxRateSnapshot(
+                                    currency = cur,
+                                    label = o.optString("label").ifBlank { o.optString("name") }.ifBlank { cur },
+                                    rate = o.optString("rate").ifBlank { o.optString("value") }.ifBlank { "—" },
+                                    source = o.optString("source").ifBlank { "FX" },
+                                    updatedAt = o.optString("updated_at").ifBlank { o.optString("date") }.ifBlank { "—" }
+                                )
+                            )
+                        }
+                    } else {
+                        val ratesObj = res.data.optJSONObject("rates") ?: res.data.optJSONObject("data") ?: res.data
+                        val keys = ratesObj.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            val v = ratesObj.opt(k)
+                            if (v is JSONObject) {
+                                parsed.add(
+                                    FxRateSnapshot(
+                                        currency = k,
+                                        label = v.optString("label").ifBlank { k },
+                                        rate = v.optString("rate").ifBlank { v.optString("value") }.ifBlank { "—" },
+                                        source = v.optString("source").ifBlank { "FX" },
+                                        updatedAt = v.optString("updated_at").ifBlank { "—" }
+                                    )
+                                )
+                            } else if (v is Number || v is String) {
+                                if (k !in setOf("ok", "message", "status", "source")) {
+                                    parsed.add(FxRateSnapshot(k, k, v.toString(), "FX", "—"))
+                                }
+                            }
+                        }
+                    }
+                    updateFusion { it.copy(fxRates = parsed) }
+                    onAudit(uiState.value.settings.operatorAlias, "GET /bankay/v1/fx/market OK (${parsed.size})", "MKT-05")
+                }
+                is ApiCallResult.Failure -> err = res.message
+            }
+
+            when (val hist = repository.fetchFxHistoryRaw(baseUrl, tls, currency)) {
+                is ApiCallResult.Success -> {
+                    val arr = hist.data.optJSONArray("history") ?: hist.data.optJSONArray("rows") ?: JSONArray()
+                    val pts = buildList {
+                        for (i in 0 until arr.length()) {
+                            val o = arr.optJSONObject(i) ?: continue
+                            val v = o.optDouble("rate", o.optDouble("value", Double.NaN))
+                            if (!v.isNaN()) {
+                                add(o.optString("date").ifBlank { o.optString("at") }.ifBlank { "#$i" } to v.toFloat())
+                            }
+                        }
+                    }
+                    updateFusion { it.copy(fxHistoryPoints = pts) }
+                }
+                is ApiCallResult.Failure -> if (err == null) err = hist.message
+            }
+
+            if (uiState.value.hasSessionCredentials) {
+                when (val valRes = repository.fetchFxValuationRaw(baseUrl, tls, nonceProvider(), authProvider())) {
+                    is ApiCallResult.Success -> {
+                        val pairs = flattenTopLevelPairs(valRes.data.optJSONObject("valuation") ?: valRes.data, 12)
+                        updateFusion { it.copy(fxValuationPairs = pairs) }
+                    }
+                    is ApiCallResult.Failure -> {
+                        // Optional auth-gated enrichment
+                    }
+                }
+            }
+
+            updateFusion { it.copy(isLoadingMarket = false, marketError = err) }
+        }
+    }
+
+    fun fetchExchangeData(direction: String = "all") {
+        val (baseUrl, tls) = baseUrlAndTls() ?: run {
+            updateFusion { it.copy(marketError = "Configura la URL base primero.") }
+            return
+        }
+        updateFusion { it.copy(isLoadingMarket = true, marketError = null) }
+        scope.launch {
+            var err: String? = null
+            when (val sig = repository.fetchMarketSignalsRaw(baseUrl, tls, direction, 20)) {
+                is ApiCallResult.Success -> {
+                    val rows = sig.data.optJSONArray("rows") ?: JSONArray()
+                    val parsed = buildList {
+                        for (i in 0 until rows.length()) {
+                            val o = rows.optJSONObject(i) ?: continue
+                            add(
+                                MarketSignalSnapshot(
+                                    productId = o.optInt("product_id", o.optInt("id", 0)),
+                                    name = o.optString("name").ifBlank { o.optString("product_name") }.ifBlank { "Item #${o.optInt("product_id")}" },
+                                    direction = o.optString("direction").ifBlank { o.optString("signal") }.ifBlank { direction },
+                                    score = o.optString("score").ifBlank { o.optString("strength") }.ifBlank { "—" },
+                                    price = o.optDouble("price", o.optDouble("last_price", 0.0)),
+                                    deltaPct = o.optDouble("delta_pct", 0.0)
+                                )
+                            )
+                        }
+                    }
+                    updateFusion { it.copy(marketSignals = parsed) }
+                }
+                is ApiCallResult.Failure -> err = sig.message
+            }
+
+            when (val tr = repository.fetchMarketTradesRaw(baseUrl, tls, 0)) {
+                is ApiCallResult.Success -> {
+                    val rows = tr.data.optJSONArray("rows") ?: tr.data.optJSONArray("trades") ?: JSONArray()
+                    val parsed = buildList {
+                        for (i in 0 until rows.length()) {
+                            val o = rows.optJSONObject(i) ?: continue
+                            add(
+                                MarketTradeSnapshot(
+                                    id = o.optInt("id", i + 1),
+                                    productId = o.optInt("product_id", 0),
+                                    productName = o.optString("product_name").ifBlank { o.optString("name") }.ifBlank { "Producto #${o.optInt("product_id")}" },
+                                    price = o.optDouble("price", o.optDouble("unit_price", 0.0)),
+                                    quantity = o.optDouble("quantity", 0.0),
+                                    status = o.optString("status").ifBlank { "—"},
+                                    executedAt = o.optString("created_at").ifBlank { o.optString("executed_at") }.ifBlank { "—" }
+                                )
+                            )
+                        }
+                    }
+                    updateFusion { it.copy(marketTrades = parsed) }
+                }
+                is ApiCallResult.Failure -> if (err == null) err = tr.message
+            }
+
+            if (uiState.value.hasSessionCredentials) {
+                when (val ord = repository.fetchMarketOrdersRaw(baseUrl, tls, nonceProvider(), authProvider())) {
+                    is ApiCallResult.Success -> {
+                        val rows = ord.data.optJSONArray("rows") ?: ord.data.optJSONArray("orders") ?: JSONArray()
+                        val parsed = buildList {
+                            for (i in 0 until rows.length()) {
+                                val o = rows.optJSONObject(i) ?: continue
+                                add(
+                                    MarketOrderSnapshot(
+                                        id = o.optInt("id", 0),
+                                        productId = o.optInt("product_id", 0),
+                                        productName = o.optString("product_name").ifBlank { o.optString("name") }.ifBlank { "Producto #${o.optInt("product_id")}" },
+                                        side = o.optString("side").ifBlank { "buy" },
+                                        price = o.optDouble("price", 0.0),
+                                        quantity = o.optDouble("quantity", 0.0),
+                                        status = o.optString("status").ifBlank { "open" },
+                                        expiresAt = o.optString("expires_at").ifBlank { "—" }
+                                    )
+                                )
+                            }
+                        }
+                        updateFusion { it.copy(marketOrders = parsed) }
+                    }
+                    is ApiCallResult.Failure -> if (err == null) err = ord.message
+                }
+
+                when (val qt = repository.fetchMarketQuotesRaw(baseUrl, tls, nonceProvider(), authProvider())) {
+                    is ApiCallResult.Success -> {
+                        val rows = qt.data.optJSONArray("rows") ?: qt.data.optJSONArray("quotes") ?: JSONArray()
+                        val parsed = buildList {
+                            for (i in 0 until rows.length()) {
+                                val o = rows.optJSONObject(i) ?: continue
+                                add(
+                                    MarketQuoteSnapshot(
+                                        id = o.optInt("id", 0),
+                                        title = o.optString("product_name").ifBlank { o.optString("title") }.ifBlank { "Cotización #${o.optInt("id")}" },
+                                        price = o.optDouble("price", o.optDouble("target_price", 0.0)),
+                                        status = o.optString("status").ifBlank { "pending" },
+                                        quantity = o.optDouble("quantity", 0.0)
+                                    )
+                                )
+                            }
+                        }
+                        updateFusion { it.copy(marketQuotes = parsed) }
+                    }
+                    is ApiCallResult.Failure -> if (err == null) err = qt.message
+                }
+            }
+
+            updateFusion { it.copy(isLoadingMarket = false, marketError = err) }
+            onAudit(uiState.value.settings.operatorAlias, "Exchange sincronizado (dir=$direction)", "MKT-05")
+        }
+    }
+
+    fun placeMarketOrder(productId: Int, side: String, price: Double, quantity: Double) {
+        val (baseUrl, tls) = baseUrlAndTls() ?: return
+        if (!uiState.value.hasSessionCredentials) {
+            updateFusion { it.copy(marketError = "Inicia sesión para colocar órdenes en el Exchange.") }
+            return
+        }
+        updateFusion { it.copy(isLoadingMarket = true, marketError = null, marketFeedback = null) }
+        scope.launch {
+            when (val res = repository.placeMarketOrderRaw(baseUrl, tls, nonceProvider(), authProvider(), productId, side, price, quantity)) {
+                is ApiCallResult.Success -> {
+                    val msg = res.data.optString("message").ifBlank { "Orden $side enviada (#${res.data.optString("order_id", "ok")})." }
+                    updateFusion { it.copy(isLoadingMarket = false, marketFeedback = msg) }
+                    onAudit(uiState.value.settings.operatorAlias, "POST /market/orders ($side prod=$productId)", "MKT-05")
+                    fetchExchangeData()
+                }
+                is ApiCallResult.Failure -> updateFusion { it.copy(isLoadingMarket = false, marketError = res.message) }
+            }
+        }
+    }
+
+    fun cancelMarketOrder(orderId: Int) {
+        val (baseUrl, tls) = baseUrlAndTls() ?: return
+        if (!uiState.value.hasSessionCredentials) return
+        updateFusion { it.copy(isLoadingMarket = true, marketError = null, marketFeedback = null) }
+        scope.launch {
+            when (val res = repository.cancelMarketOrderRaw(baseUrl, tls, nonceProvider(), authProvider(), orderId)) {
+                is ApiCallResult.Success -> {
+                    updateFusion { it.copy(isLoadingMarket = false, marketFeedback = "Orden #$orderId cancelada.") }
+                    onAudit(uiState.value.settings.operatorAlias, "POST /market/orders/$orderId/cancel OK", "MKT-05")
+                    fetchExchangeData()
+                }
+                is ApiCallResult.Failure -> updateFusion { it.copy(isLoadingMarket = false, marketError = res.message) }
+            }
+        }
+    }
+
+    fun extendMarketOrder(orderId: Int) {
+        val (baseUrl, tls) = baseUrlAndTls() ?: return
+        if (!uiState.value.hasSessionCredentials) return
+        updateFusion { it.copy(isLoadingMarket = true, marketError = null, marketFeedback = null) }
+        scope.launch {
+            when (val res = repository.extendMarketOrderRaw(baseUrl, tls, nonceProvider(), authProvider(), orderId)) {
+                is ApiCallResult.Success -> {
+                    updateFusion { it.copy(isLoadingMarket = false, marketFeedback = "Ventana extendida para orden #$orderId.") }
+                    onAudit(uiState.value.settings.operatorAlias, "POST /market/orders/$orderId/extend OK", "MKT-05")
+                    fetchExchangeData()
+                }
+                is ApiCallResult.Failure -> updateFusion { it.copy(isLoadingMarket = false, marketError = res.message) }
+            }
+        }
+    }
+
+    fun prepareMarketQuote(quoteId: Int) {
+        val (baseUrl, tls) = baseUrlAndTls() ?: return
+        if (!uiState.value.hasSessionCredentials) return
+        updateFusion { it.copy(isLoadingMarket = true, marketError = null, marketFeedback = null) }
+        scope.launch {
+            when (val res = repository.prepareMarketQuoteRaw(baseUrl, tls, nonceProvider(), authProvider(), quoteId)) {
+                is ApiCallResult.Success -> {
+                    val msg = res.data.optString("message").ifBlank { "Cotización #$quoteId preparada." }
+                    updateFusion { it.copy(isLoadingMarket = false, marketFeedback = msg) }
+                    onAudit(uiState.value.settings.operatorAlias, "POST /market/quotes/$quoteId/prepare OK", "MKT-05")
+                    fetchExchangeData()
+                }
+                is ApiCallResult.Failure -> updateFusion { it.copy(isLoadingMarket = false, marketError = res.message) }
+            }
+        }
+    }
+
+    fun confirmMarketTrade(tradeId: Int) {
+        val (baseUrl, tls) = baseUrlAndTls() ?: return
+        if (!uiState.value.hasSessionCredentials) return
+        updateFusion { it.copy(isLoadingMarket = true, marketError = null, marketFeedback = null) }
+        scope.launch {
+            when (val res = repository.confirmMarketTradeRaw(baseUrl, tls, nonceProvider(), authProvider(), tradeId)) {
+                is ApiCallResult.Success -> {
+                    updateFusion { it.copy(isLoadingMarket = false, marketFeedback = "Trade #$tradeId confirmado.") }
+                    onAudit(uiState.value.settings.operatorAlias, "POST /market/trades/$tradeId/confirm OK", "MKT-05")
+                    fetchExchangeData()
+                }
+                is ApiCallResult.Failure -> updateFusion { it.copy(isLoadingMarket = false, marketError = res.message) }
+            }
+        }
+    }
+
+    fun acceptMiMatch(matchId: Int) {
+        val (baseUrl, tls) = baseUrlAndTls() ?: return
+        if (!uiState.value.hasSessionCredentials) return
+        updateFusion { it.copy(isLoadingMarket = true, marketError = null, marketFeedback = null) }
+        scope.launch {
+            when (val res = repository.acceptMiMatchRaw(baseUrl, tls, nonceProvider(), authProvider(), matchId)) {
+                is ApiCallResult.Success -> {
+                    updateFusion { it.copy(isLoadingMarket = false, marketFeedback = "Match #$matchId aceptado.") }
+                    onAudit(uiState.value.settings.operatorAlias, "POST /mi/matches/$matchId/accept OK", "MKT-05")
+                    fetchMiMatches()
+                }
+                is ApiCallResult.Failure -> updateFusion { it.copy(isLoadingMarket = false, marketError = res.message) }
+            }
+        }
+    }
+
+    fun completeMiMatch(matchId: Int) {
+        val (baseUrl, tls) = baseUrlAndTls() ?: return
+        if (!uiState.value.hasSessionCredentials) return
+        updateFusion { it.copy(isLoadingMarket = true, marketError = null, marketFeedback = null) }
+        scope.launch {
+            when (val res = repository.completeMiMatchRaw(baseUrl, tls, nonceProvider(), authProvider(), matchId)) {
+                is ApiCallResult.Success -> {
+                    updateFusion { it.copy(isLoadingMarket = false, marketFeedback = "Match #$matchId completado.") }
+                    onAudit(uiState.value.settings.operatorAlias, "POST /mi/matches/$matchId/complete OK", "MKT-05")
+                    fetchMiMatches()
+                }
+                is ApiCallResult.Failure -> updateFusion { it.copy(isLoadingMarket = false, marketError = res.message) }
+            }
+        }
+    }
+
+    fun fetchMiPortfolio(userId: Int) {
+        val (baseUrl, tls) = baseUrlAndTls() ?: return
+        if (!uiState.value.hasSessionCredentials) {
+            updateFusion { it.copy(marketError = "Inicia sesión para ver tu Business Portfolio.") }
+            return
+        }
+        updateFusion { it.copy(isLoadingMarket = true, marketError = null) }
+        scope.launch {
+            when (val res = repository.fetchMiPortfolioRaw(baseUrl, tls, nonceProvider(), authProvider(), userId)) {
+                is ApiCallResult.Success -> {
+                    val obj = res.data.optJSONObject("portfolio") ?: res.data
+                    val pairs = flattenTopLevelPairs(obj, 16)
+                    updateFusion { it.copy(miPortfolioPairs = pairs, isLoadingMarket = false) }
+                    onAudit(uiState.value.settings.operatorAlias, "GET /mi/portfolio/$userId OK", "MKT-05")
+                }
+                is ApiCallResult.Failure -> updateFusion { it.copy(isLoadingMarket = false, marketError = res.message) }
+            }
+        }
+    }
+
+    fun fetchMarketLiveStatus() {
+        val (baseUrl, tls) = baseUrlAndTls() ?: return
+        updateFusion { it.copy(isLoadingMarket = true, marketError = null) }
+        scope.launch {
+            var details = listOf<Pair<String, String>>()
+            var label = "—"
+            var err: String? = null
+            when (val us = repository.fetchMarketUnifiedStatusRaw(baseUrl, tls)) {
+                is ApiCallResult.Success -> {
+                    label = us.data.optString("status").ifBlank { if (us.data.optBoolean("ok", true)) "online" else "revisar" }
+                    details = flattenTopLevelPairs(us.data, 12)
+                }
+                is ApiCallResult.Failure -> err = us.message
+            }
+            when (val lf = repository.fetchMarketLiveFeedRaw(baseUrl, tls)) {
+                is ApiCallResult.Success -> {
+                    details = (details + flattenTopLevelPairs(lf.data, 8)).distinctBy { it.first }
+                }
+                is ApiCallResult.Failure -> if (err == null) err = lf.message
+            }
+            updateFusion {
+                it.copy(
+                    marketLiveStatus = MarketLiveStatusSnapshot(label, details),
+                    isLoadingMarket = false,
+                    marketError = if (details.isEmpty()) err else null
+                )
+            }
+        }
+    }
+
+    fun clearMarketFeedback() {
+        updateFusion { it.copy(marketFeedback = null, marketError = null) }
+    }
+
+    // --- Dynamic JARVIS5 Service Tree ---
+    fun fetchServiceTree() {
+        val (baseUrl, tls) = baseUrlAndTls() ?: run {
+            updateFusion { it.copy(serviceTreeError = "Configura la URL base de BANKAY primero.") }
+            return
+        }
+        if (!uiState.value.hasSessionCredentials) {
+            updateFusion { it.copy(serviceTreeError = "Inicia sesión en RAM para consultar /bankay/v1/jarvis-fe/tree.") }
+            return
+        }
+        updateFusion { it.copy(isLoadingServiceTree = true, serviceTreeError = null) }
+        scope.launch {
+            when (val res = repository.fetchServiceTreeRaw(baseUrl, tls, nonceProvider(), authProvider())) {
+                is ApiCallResult.Success -> {
+                    val obj = res.data
+                    val gov = obj.optJSONObject("governor") ?: obj.optJSONObject("settings") ?: JSONObject()
+                    val safeMode = gov.optBoolean("safe_mode", true)
+                    val execEnabled = gov.optBoolean("execution_enabled", false)
+                    val pluginsArr = obj.optJSONArray("plugins") ?: JSONArray()
+                    val plugins = buildList {
+                        for (i in 0 until pluginsArr.length()) {
+                            val p = pluginsArr.optJSONObject(i) ?: continue
+                            add(
+                                ServicePluginSnapshot(
+                                    id = p.optString("id").ifBlank { p.optString("slug") }.ifBlank { "plugin-$i" },
+                                    name = p.optString("name").ifBlank { p.optString("title") }.ifBlank { p.optString("id") },
+                                    status = p.optString("status").ifBlank { if (p.optBoolean("active", false)) "ready" else "missing" },
+                                    version = p.optString("version").ifBlank { "—" }
+                                )
+                            )
+                        }
+                    }
+                    val caps = mutableListOf<ServiceCapabilitySnapshot>()
+                    val capArr = obj.optJSONArray("capabilities")
+                    if (capArr != null) {
+                        for (i in 0 until capArr.length()) {
+                            val c = capArr.optJSONObject(i) ?: continue
+                            caps.add(parseServiceCapability(c))
+                        }
+                    }
+                    // Also handle nested domains -> services -> capabilities schema
+                    val domainsArr = obj.optJSONArray("domains")
+                    if (domainsArr != null) {
+                        for (i in 0 until domainsArr.length()) {
+                            val d = domainsArr.optJSONObject(i) ?: continue
+                            val dName = d.optString("label").ifBlank { d.optString("id") }.ifBlank { "general" }
+                            val svcs = d.optJSONArray("services") ?: JSONArray()
+                            for (j in 0 until svcs.length()) {
+                                val s = svcs.optJSONObject(j) ?: continue
+                                val sName = s.optString("label").ifBlank { s.optString("id") }.ifBlank { dName }
+                                val sc = s.optJSONArray("capabilities") ?: JSONArray()
+                                for (k in 0 until sc.length()) {
+                                    val c = sc.optJSONObject(k) ?: continue
+                                    caps.add(parseServiceCapability(c, defaultDomain = dName, defaultService = sName))
+                                }
+                            }
+                        }
+                    }
+                    val snapshot = ServiceTreeSnapshot(
+                        source = obj.optString("source").ifBlank { "jarvis5" },
+                        safeMode = safeMode,
+                        executionEnabled = execEnabled,
+                        plugins = plugins,
+                        capabilities = caps.distinctBy { it.id },
+                        asOf = obj.optString("generated_at").ifBlank { obj.optString("as_of") }.ifBlank { "—" }
+                    )
+                    updateFusion {
+                        it.copy(
+                            serviceTree = snapshot,
+                            isLoadingServiceTree = false,
+                            serviceTreeError = null
+                        )
+                    }
+                    onAudit(
+                        uiState.value.settings.operatorAlias,
+                        "GET /jarvis-fe/tree OK (${plugins.size} plugins, ${snapshot.capabilities.size} caps)",
+                        "SVC-09"
+                    )
+                }
+                is ApiCallResult.Failure -> {
+                    updateFusion { it.copy(isLoadingServiceTree = false, serviceTreeError = res.message) }
+                }
+            }
+        }
+    }
+
+    fun runServiceCapability(capability: String, input: Map<String, String> = emptyMap(), confirmed: Boolean = true) {
+        val (baseUrl, tls) = baseUrlAndTls() ?: return
+        if (!uiState.value.hasSessionCredentials) {
+            updateFusion { it.copy(serviceTreeError = "Inicia sesión para ejecutar capacidades.") }
+            return
+        }
+        updateFusion { it.copy(isRunningCapability = true, serviceTreeError = null, serviceRunResult = null) }
+        scope.launch {
+            when (val res = repository.runServiceCapabilityRaw(baseUrl, tls, nonceProvider(), authProvider(), capability, input, confirmed)) {
+                is ApiCallResult.Success -> {
+                    val obj = res.data
+                    val msg = obj.optString("message")
+                        .ifBlank { obj.optString("summary") }
+                        .ifBlank { obj.optString("reply") }
+                        .ifBlank { obj.toString().take(480) }
+                    updateFusion { it.copy(isRunningCapability = false, serviceRunResult = msg) }
+                    onAudit(uiState.value.settings.operatorAlias, "POST /jarvis-fe/run ($capability)", "SVC-09")
+                }
+                is ApiCallResult.Failure -> {
+                    updateFusion { it.copy(isRunningCapability = false, serviceTreeError = res.message) }
+                }
+            }
+        }
+    }
+
+    fun clearServiceRunResult() {
+        updateFusion { it.copy(serviceRunResult = null, serviceTreeError = null) }
+    }
+
+    private fun parseServiceCapability(
+        c: JSONObject,
+        defaultDomain: String = "general",
+        defaultService: String = "general"
+    ): ServiceCapabilitySnapshot {
+        val id = c.optString("id").ifBlank { c.optString("capability") }
+        val status = c.optString("status").ifBlank { "declared" }
+        return ServiceCapabilitySnapshot(
+            id = id,
+            domain = c.optString("domain").ifBlank { defaultDomain },
+            service = c.optString("service").ifBlank { defaultService },
+            label = c.optString("label").ifBlank { c.optString("title") }.ifBlank { id },
+            status = status,
+            risk = c.optString("risk").ifBlank { "read" },
+            authorized = c.optBoolean("authorized", true),
+            executable = c.optBoolean("executable", status == "ready")
+        )
+    }
+
+    private fun parseBookLevels(arr: JSONArray?): List<OrderBookLevelSnapshot> {
+        if (arr == null) return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                add(
+                    OrderBookLevelSnapshot(
+                        price = o.optDouble("price", o.optDouble("unit_price", 0.0)),
+                        quantity = o.optDouble("quantity", o.optDouble("qty", 0.0)),
+                        ordersCount = o.optInt("orders", o.optInt("count", 1))
+                    )
+                )
             }
         }
     }

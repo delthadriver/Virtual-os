@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -33,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.api.BankayArchitectureContracts
+import com.example.ui.components.ConnectedModulesGridCard
 import com.example.ui.components.HudActionButton
 import com.example.ui.components.HudPanelCard
 import com.example.ui.components.HudSectionHeader
@@ -47,6 +49,8 @@ fun CoreModule(
     state: BankayOsUiState,
     onRefreshDiagnostics: () -> Unit,
     onFetchOsGates: () -> Unit,
+    onProbeConnectedModules: () -> Unit,
+    onOpenBootMenu: () -> Unit,
     onOpenApp: (BankayAppId) -> Unit
 ) {
     val tokens = BankayTheme.tokens
@@ -113,7 +117,22 @@ fun CoreModule(
                     modifier = Modifier.weight(1f)
                 )
             }
+            HudActionButton(
+                label = "Abrir menú de arranque [bankay_boot_menu]",
+                icon = Icons.Outlined.PowerSettingsNew,
+                onClick = onOpenBootMenu,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("core_open_boot_menu")
+            )
         }
+
+        // J.A.R.V.I.S. COMMAND CENTER · CONNECTED MODULES 8/8
+        ConnectedModulesGridCard(
+            state = state,
+            onProbeAll = onProbeConnectedModules,
+            onOpenApp = onOpenApp
+        )
 
         // Live Bridge Health snapshot (when checked)
         state.bridgeHealth?.let { health ->

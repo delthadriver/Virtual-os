@@ -1,15 +1,18 @@
 package com.example.ui.model
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.BusinessCenter
 import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -27,6 +30,11 @@ enum class HudAccent(val displayName: String, val code: String) {
 enum class DesktopDensity(val displayName: String, val compactColumns: Int) {
     COMFORTABLE("Amplia", 3),
     COMPACT("Compacta", 4)
+}
+
+enum class DualChannelMode(val label: String, val shortLabel: String) {
+    OPERACIONES("Operaciones / Admin", "OPS"),
+    CONSUMIDOR("Consumidor", "CONS")
 }
 
 enum class BankayAppCategory(val label: String) {
@@ -92,13 +100,13 @@ enum class BankayAppId(
         requiresOwnAi = false
     ),
     MARKETPLACE(
-        title = "BANKAY Marketplace",
-        shortTitle = "Market",
+        title = "Marketplace Intelligence",
+        shortTitle = "Market MI",
         code = "MKT-05",
-        subtitle = "Libro, matches y catálogo",
+        subtitle = "Terminal, Exchange, FX, Match Me y Liga",
         category = BankayAppCategory.ENTERPRISE,
         icon = Icons.Outlined.Storefront,
-        pinnedToDock = false,
+        pinnedToDock = true,
         requiresBackend = true,
         requiresOwnAi = false
     ),
@@ -120,7 +128,7 @@ enum class BankayAppId(
         subtitle = "Estado del núcleo y rutas REST",
         category = BankayAppCategory.CORE,
         icon = Icons.Outlined.Hub,
-        pinnedToDock = true,
+        pinnedToDock = false,
         requiresBackend = false,
         requiresOwnAi = false
     ),
@@ -135,15 +143,48 @@ enum class BankayAppId(
         requiresBackend = true,
         requiresOwnAi = true
     ),
-    NOTIFICATIONS(
-        title = "Notificaciones",
-        shortTitle = "Alertas",
-        code = "EVT-09",
-        subtitle = "Centro de alertas y eventos",
+    SERVICE_TREE(
+        title = "Árbol de Servicios",
+        shortTitle = "Servicios",
+        code = "SVC-09",
+        subtitle = "Plugins dinámicos, capacidades y menú TG",
         category = BankayAppCategory.SYSTEM,
-        icon = Icons.Outlined.Notifications,
+        icon = Icons.Outlined.AccountTree,
         pinnedToDock = false,
-        requiresBackend = false,
+        requiresBackend = true,
+        requiresOwnAi = false
+    ),
+    STOREFRONT(
+        title = "Tienda y Vendedores",
+        shortTitle = "Tienda",
+        code = "STR-11",
+        subtitle = "Productos, pedidos, cuenta y Dokan",
+        category = BankayAppCategory.ENTERPRISE,
+        icon = Icons.Outlined.ShoppingBag,
+        pinnedToDock = false,
+        requiresBackend = true,
+        requiresOwnAi = false
+    ),
+    DELIVERY(
+        title = "Delivery Unificado",
+        shortTitle = "Delivery",
+        code = "DLV-12",
+        subtitle = "Pedidos, viajes, tarifas y entregas",
+        category = BankayAppCategory.ENTERPRISE,
+        icon = Icons.Outlined.LocalShipping,
+        pinnedToDock = false,
+        requiresBackend = true,
+        requiresOwnAi = false
+    ),
+    COUNCIL_OPS(
+        title = "JARVIS5 & Consejo",
+        shortTitle = "Misiones",
+        code = "OPS-13",
+        subtitle = "Misiones, Consejo IA, Site Intel y Admin v2",
+        category = BankayAppCategory.COMMAND,
+        icon = Icons.Outlined.Psychology,
+        pinnedToDock = false,
+        requiresBackend = true,
         requiresOwnAi = false
     ),
     SETTINGS(
@@ -259,7 +300,13 @@ data class OsSettings(
     val desktopDensity: DesktopDensity = DesktopDensity.COMFORTABLE,
     val privacyOverlayEnabled: Boolean = true,
     val requireTlsOnly: Boolean = true,
-    val backendBaseUrl: String = BANKAY_DEFAULT_SERVER_URL
+    val backendBaseUrl: String = BANKAY_DEFAULT_SERVER_URL,
+    val jarvisFrontendEnabled: Boolean = true,
+    val dualChannelMode: DualChannelMode = DualChannelMode.OPERACIONES,
+    val ownAiDualTelegramEnabled: Boolean = true,
+    val bootMenuEnabled: Boolean = false,
+    val bootMenuTimeoutSeconds: Int = 30,
+    val bootMenuDefaultApp: BankayAppId = BankayAppId.DESKTOP
 )
 
 @Immutable
@@ -281,6 +328,7 @@ data class BankayOsUiState(
     val windows: List<WindowInstance> = emptyList(),
     val activeWindowId: BankayAppId? = null,
     val isLauncherOpen: Boolean = false,
+    val isBootMenuVisible: Boolean = false,
     val isSessionLocked: Boolean = false,
     val backendLinkState: BackendLinkState = BackendLinkState.Unconfigured,
     val bridgeHealth: BridgeHealthSnapshot? = null,
@@ -293,20 +341,17 @@ data class BankayOsUiState(
     val chatError: String? = null,
     val telemetry: LocalDeviceTelemetry = LocalDeviceTelemetry(),
     val notifications: List<OsNotification> = emptyList(),
-    val notificationFilter: NotificationCategory = NotificationCategory.ALL,
     val auditLog: List<AuditLogEntry> = emptyList(),
     val currentTimeLabel: String = "--:--",
     val currentDateLabel: String = "---",
     val settingsFeedback: String? = null,
     val fusion: BankayFusionState = BankayFusionState(),
+    val ecosystem: BankayEcosystemState = BankayEcosystemState(),
     val installedApps: List<InstalledDeviceApp> = emptyList(),
     val isDefaultHomeLauncher: Boolean = false,
     val voiceState: JarvisVoiceState = JarvisVoiceState(),
     val voiceTargetAgent: Boolean = false
 ) {
-    val unreadNotificationsCount: Int
-        get() = notifications.count { !it.isRead }
-
     val openWindowsCount: Int
         get() = windows.size
 

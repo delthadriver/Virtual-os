@@ -53,7 +53,13 @@ class BankayFusionRepository {
                 )
             }
         } catch (e: Exception) {
-            ApiCallResult.Failure(null, e.localizedMessage ?: "Error al consultar OwnAILoader.")
+            val rawMsg = e.localizedMessage.orEmpty()
+            val friendly = if (rawMsg.contains("setLenient", ignoreCase = true) || rawMsg.contains("malformed JSON", ignoreCase = true)) {
+                "El servidor devolvió HTML o JSON no válido en /own-ai/status (posible protección anti-bot o sesión expirada)."
+            } else {
+                rawMsg.ifBlank { "Error al consultar OwnAILoader." }
+            }
+            ApiCallResult.Failure(null, friendly)
         }
     }
 
@@ -73,11 +79,49 @@ class BankayFusionRepository {
                 ApiCallResult.Failure(res.code(), "HTTP ${res.code()} en /jarvis-fe/own-ai.")
             }
         } catch (e: Exception) {
-            ApiCallResult.Failure(null, e.localizedMessage ?: "Error consultando descriptor OwnAI.")
+            val rawMsg = e.localizedMessage.orEmpty()
+            val friendly = if (rawMsg.contains("setLenient", ignoreCase = true) || rawMsg.contains("malformed JSON", ignoreCase = true)) {
+                "El servidor devolvió HTML o JSON no válido en /jarvis-fe/own-ai (verifica permalinks REST y plugins)."
+            } else {
+                rawMsg.ifBlank { "Error consultando descriptor OwnAI." }
+            }
+            ApiCallResult.Failure(null, friendly)
         }
     }
 
-    // --- Market Terminal / Countdown / MatchMe ---
+    // --- JARVIS5 Dynamic Service Tree ---
+    suspend fun fetchServiceTreeRaw(
+        baseUrl: String,
+        requireTls: Boolean,
+        wpNonce: String?,
+        authorization: String?
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "/bankay/v1/jarvis-fe/tree"
+    ) { it.getServiceTree(clean(wpNonce), clean(authorization)) }
+
+    suspend fun runServiceCapabilityRaw(
+        baseUrl: String,
+        requireTls: Boolean,
+        wpNonce: String?,
+        authorization: String?,
+        capability: String,
+        input: Map<String, String>,
+        confirmed: Boolean
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "/bankay/v1/jarvis-fe/run"
+    ) {
+        it.runServiceCapability(
+            clean(wpNonce),
+            clean(authorization),
+            ServiceTreeRunRequest(capability = capability, input = input, confirmed = confirmed)
+        )
+    }
+
+    // --- Market Terminal / Metrics / Product Detail / Countdown / MatchMe / Exchange / FX ---
     suspend fun fetchMarketTerminal(
         baseUrl: String,
         requireTls: Boolean
@@ -97,6 +141,25 @@ class BankayFusionRepository {
             ApiCallResult.Failure(null, e.localizedMessage ?: "Error consultando terminal de mercado.")
         }
     }
+
+    suspend fun fetchMarketMetricsRaw(
+        baseUrl: String,
+        requireTls: Boolean
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "/bankay/v1/market/terminal/metrics"
+    ) { it.getMarketMetrics() }
+
+    suspend fun fetchMarketProductDetailRaw(
+        baseUrl: String,
+        requireTls: Boolean,
+        productId: Int
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "/bankay/v1/market/terminal/product/$productId"
+    ) { it.getMarketProductDetail(productId) }
 
     suspend fun fetchOrderBookRaw(
         baseUrl: String,
@@ -144,6 +207,149 @@ class BankayFusionRepository {
         }
     }
 
+    suspend fun fetchFxMarketRaw(
+        baseUrl: String,
+        requireTls: Boolean,
+        currency: String? = null
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "/bankay/v1/fx/market"
+    ) { it.getFxMarket(clean(currency)) }
+
+    suspend fun fetchFxHistoryRaw(
+        baseUrl: String,
+        requireTls: Boolean,
+        currency: String = "USD"
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "/bankay/v1/fx/market/history"
+    ) { it.getFxHistory(currency) }
+
+    suspend fun fetchFxValuationRaw(
+        baseUrl: String,
+        requireTls: Boolean,
+        wpNonce: String?,
+        authorization: String?
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "/bankay/v1/fx/valuation"
+    ) { it.getFxValuation(clean(wpNonce), clean(authorization)) }
+
+    suspend fun fetchMarketSignalsRaw(
+        baseUrl: String,
+        requireTls: Boolean,
+        direction: String = "all",
+        limit: Int = 20
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "/bankay/v1/market/signals"
+    ) { it.getMarketSignals(direction, limit) }
+
+    suspend fun fetchMarketTradesRaw(
+        baseUrl: String,
+        requireTls: Boolean,
+        productId: Int = 0
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "/bankay/v1/market/trades"
+    ) { it.getMarketTrades(productId) }
+
+    suspend fun fetchMarketOrdersRaw(
+        baseUrl: String,
+        requireTls: Boolean,
+        wpNonce: String?,
+        authorization: String?
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "/bankay/v1/market/orders"
+    ) { it.getMarketOrders(clean(wpNonce), clean(authorization)) }
+
+    suspend fun placeMarketOrderRaw(
+        baseUrl: String,
+        requireTls: Boolean,
+        wpNonce: String?,
+        authorization: String?,
+        productId: Int,
+        side: String,
+        price: Double,
+        quantity: Double
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "POST /bankay/v1/market/orders"
+    ) {
+        it.placeMarketOrder(
+            clean(wpNonce),
+            clean(authorization),
+            PlaceMarketOrderRequest(productId, side, price, quantity)
+        )
+    }
+
+    suspend fun cancelMarketOrderRaw(
+        baseUrl: String,
+        requireTls: Boolean,
+        wpNonce: String?,
+        authorization: String?,
+        orderId: Int
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "POST /bankay/v1/market/orders/$orderId/cancel"
+    ) { it.cancelMarketOrder(clean(wpNonce), clean(authorization), orderId) }
+
+    suspend fun extendMarketOrderRaw(
+        baseUrl: String,
+        requireTls: Boolean,
+        wpNonce: String?,
+        authorization: String?,
+        orderId: Int
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "POST /bankay/v1/market/orders/$orderId/extend"
+    ) { it.extendMarketOrder(clean(wpNonce), clean(authorization), orderId) }
+
+    suspend fun fetchMarketQuotesRaw(
+        baseUrl: String,
+        requireTls: Boolean,
+        wpNonce: String?,
+        authorization: String?
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "/bankay/v1/market/quotes"
+    ) { it.getMarketQuotes(clean(wpNonce), clean(authorization)) }
+
+    suspend fun prepareMarketQuoteRaw(
+        baseUrl: String,
+        requireTls: Boolean,
+        wpNonce: String?,
+        authorization: String?,
+        quoteId: Int
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "POST /bankay/v1/market/quotes/$quoteId/prepare"
+    ) { it.prepareMarketQuote(clean(wpNonce), clean(authorization), quoteId) }
+
+    suspend fun confirmMarketTradeRaw(
+        baseUrl: String,
+        requireTls: Boolean,
+        wpNonce: String?,
+        authorization: String?,
+        tradeId: Int
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "POST /bankay/v1/market/trades/$tradeId/confirm"
+    ) { it.confirmMarketTrade(clean(wpNonce), clean(authorization), tradeId) }
+
     suspend fun fetchMiMatchesRaw(
         baseUrl: String,
         requireTls: Boolean,
@@ -154,6 +360,60 @@ class BankayFusionRepository {
         requireTls = requireTls,
         pathLabel = "/bankay/v1/mi/matches"
     ) { it.getMiMatches(clean(wpNonce), clean(authorization)) }
+
+    suspend fun acceptMiMatchRaw(
+        baseUrl: String,
+        requireTls: Boolean,
+        wpNonce: String?,
+        authorization: String?,
+        matchId: Int
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "POST /bankay/v1/mi/matches/$matchId/accept"
+    ) { it.acceptMiMatch(clean(wpNonce), clean(authorization), matchId) }
+
+    suspend fun completeMiMatchRaw(
+        baseUrl: String,
+        requireTls: Boolean,
+        wpNonce: String?,
+        authorization: String?,
+        matchId: Int
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "POST /bankay/v1/mi/matches/$matchId/complete"
+    ) { it.completeMiMatch(clean(wpNonce), clean(authorization), matchId) }
+
+    suspend fun fetchMiPortfolioRaw(
+        baseUrl: String,
+        requireTls: Boolean,
+        wpNonce: String?,
+        authorization: String?,
+        userId: Int
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "/bankay/v1/mi/portfolio/$userId"
+    ) { it.getMiPortfolio(clean(wpNonce), clean(authorization), userId) }
+
+    suspend fun fetchMarketUnifiedStatusRaw(
+        baseUrl: String,
+        requireTls: Boolean
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "/bankay/v1/market/unified-status"
+    ) { it.getMarketUnifiedStatus() }
+
+    suspend fun fetchMarketLiveFeedRaw(
+        baseUrl: String,
+        requireTls: Boolean
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "/bankay/v1/market/live"
+    ) { it.getMarketLiveFeed() }
 
     // --- ERP Command Center ---
     suspend fun fetchErpHealthRaw(

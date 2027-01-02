@@ -157,19 +157,183 @@ data class Login2FaChallengeSnapshot(
     val message: String
 )
 
+// --- Expanded Marketplace Intelligence Models ---
+@Immutable
+data class OrderBookLevelSnapshot(
+    val price: Double,
+    val quantity: Double,
+    val ordersCount: Int
+)
+
+@Immutable
+data class MarketProductDetailSnapshot(
+    val productId: Int,
+    val name: String,
+    val price: Double,
+    val category: String,
+    val signalLabel: String,
+    val deltaPct: Double,
+    val sparkline: List<Float>,
+    val bids: List<OrderBookLevelSnapshot>,
+    val asks: List<OrderBookLevelSnapshot>,
+    val rawSummary: String
+)
+
+@Immutable
+data class MarketSignalSnapshot(
+    val productId: Int,
+    val name: String,
+    val direction: String,
+    val score: String,
+    val price: Double,
+    val deltaPct: Double
+)
+
+@Immutable
+data class MarketOrderSnapshot(
+    val id: Int,
+    val productId: Int,
+    val productName: String,
+    val side: String,
+    val price: Double,
+    val quantity: Double,
+    val status: String,
+    val expiresAt: String
+)
+
+@Immutable
+data class MarketQuoteSnapshot(
+    val id: Int,
+    val title: String,
+    val price: Double,
+    val status: String,
+    val quantity: Double
+)
+
+@Immutable
+data class MarketTradeSnapshot(
+    val id: Int,
+    val productId: Int,
+    val productName: String,
+    val price: Double,
+    val quantity: Double,
+    val status: String,
+    val executedAt: String
+)
+
+@Immutable
+data class FxRateSnapshot(
+    val currency: String,
+    val label: String,
+    val rate: String,
+    val source: String,
+    val updatedAt: String
+)
+
+@Immutable
+data class MarketLiveStatusSnapshot(
+    val statusLabel: String,
+    val details: List<Pair<String, String>>
+)
+
+// --- Dynamic JARVIS5 Service Tree Models ---
+@Immutable
+data class ServicePluginSnapshot(
+    val id: String,
+    val name: String,
+    val status: String,
+    val version: String
+)
+
+@Immutable
+data class ServiceCapabilitySnapshot(
+    val id: String,
+    val domain: String,
+    val service: String,
+    val label: String,
+    val status: String,
+    val risk: String,
+    val authorized: Boolean,
+    val executable: Boolean
+)
+
+@Immutable
+data class ServiceTreeSnapshot(
+    val source: String,
+    val safeMode: Boolean,
+    val executionEnabled: Boolean,
+    val plugins: List<ServicePluginSnapshot>,
+    val capabilities: List<ServiceCapabilitySnapshot>,
+    val asOf: String
+)
+
+@Immutable
+data class BankayCatalogGroupRef(
+    val prefix: String,
+    val label: String,
+    val callbackCount: Int
+)
+
+object BankayEcosystemCatalogRef {
+    // Conteo exacto extraído de assets/data/telegram-callback-catalog.json (456 callbacks, 23 grupos)
+    val groups: List<BankayCatalogGroupRef> = listOf(
+        BankayCatalogGroupRef("bankay_mi", "Marketplace Intelligence", 63),
+        BankayCatalogGroupRef("bankay_erp", "ERP Command Center", 59),
+        BankayCatalogGroupRef("bankay_cashpos", "Cash & POS", 42),
+        BankayCatalogGroupRef("bankay_delivery", "Delivery Unificado", 42),
+        BankayCatalogGroupRef("bankay_core", "Ecosystem Core", 24),
+        BankayCatalogGroupRef("bankay_vendor", "Vendedores / Dokan", 24),
+        BankayCatalogGroupRef("bankay_supervisor", "Supervisión", 11),
+        BankayCatalogGroupRef("bankay_customer", "Clientes", 6),
+        BankayCatalogGroupRef("bankay_jarvis", "JARVIS OS", 6),
+        BankayCatalogGroupRef("bankay_profile", "Perfiles y Acceso", 6),
+        BankayCatalogGroupRef("bankay_store_commerce", "Comercio Tienda", 4),
+        BankayCatalogGroupRef("bankay_store", "Tienda TG", 4),
+        BankayCatalogGroupRef("bankay_ai_acct", "Contabilidad IA", 3),
+        BankayCatalogGroupRef("bankay_ai_companion", "AI Companion", 3),
+        BankayCatalogGroupRef("bankay_cart", "Carrito", 3),
+        BankayCatalogGroupRef("bankay_fx", "FX Divisas", 3),
+        BankayCatalogGroupRef("bankay_op_crm_activity", "CRM Actividad", 3),
+        BankayCatalogGroupRef("bankay_op_crm_contacts", "CRM Contactos", 3),
+        BankayCatalogGroupRef("bankay_op_crm_tasks", "CRM Tareas", 3),
+        BankayCatalogGroupRef("bankay_qr_open", "QR Open", 3),
+        BankayCatalogGroupRef("bankay_shopping_trend", "Tendencias Compra", 3),
+        BankayCatalogGroupRef("bankay_subscriber", "Suscriptores", 3),
+        BankayCatalogGroupRef("otros", "Operaciones y CRM extendido", 135)
+    )
+}
+
 @Immutable
 data class BankayFusionState(
     // OwnAILoader native status
     val ownAiNative: OwnAiNativeSnapshot? = null,
     val ownAiNativeError: String? = null,
     val isLoadingOwnAiNative: Boolean = false,
-    // Market Terminal + Countdown + MatchMe
+    // Market Terminal + Countdown + MatchMe + Exchange + FX + Competition
     val marketTerminal: MarketTerminalSnapshot? = null,
     val marketCountdown: MarketCountdownSnapshot? = null,
+    val marketMetricsProducts: List<MarketMoverSnapshot> = emptyList(),
+    val selectedProductDetail: MarketProductDetailSnapshot? = null,
+    val marketSignals: List<MarketSignalSnapshot> = emptyList(),
+    val marketOrders: List<MarketOrderSnapshot> = emptyList(),
+    val marketQuotes: List<MarketQuoteSnapshot> = emptyList(),
+    val marketTrades: List<MarketTradeSnapshot> = emptyList(),
+    val fxRates: List<FxRateSnapshot> = emptyList(),
+    val fxHistoryPoints: List<Pair<String, Float>> = emptyList(),
+    val fxValuationPairs: List<Pair<String, String>> = emptyList(),
+    val marketLiveStatus: MarketLiveStatusSnapshot? = null,
     val miMatches: List<MiMatchSnapshot> = emptyList(),
+    val miPortfolioPairs: List<Pair<String, String>> = emptyList(),
     val marketMatchesLoaded: Boolean = false,
     val isLoadingMarket: Boolean = false,
     val marketError: String? = null,
+    val marketFeedback: String? = null,
+    // Dynamic Service Tree (plugins & executable capabilities)
+    val serviceTree: ServiceTreeSnapshot? = null,
+    val isLoadingServiceTree: Boolean = false,
+    val isRunningCapability: Boolean = false,
+    val serviceTreeError: String? = null,
+    val serviceRunResult: String? = null,
     // ERP Command Center
     val erpHealth: ErpHealthSnapshot? = null,
     val erpDashboard: ErpDashboardSnapshot? = null,

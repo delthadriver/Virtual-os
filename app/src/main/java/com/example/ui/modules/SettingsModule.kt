@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.NetworkCheck
+import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.FilterChip
@@ -55,8 +56,10 @@ import com.example.ui.components.HudPanelCard
 import com.example.ui.components.HudSectionHeader
 import com.example.ui.components.HudStatusPill
 import com.example.ui.model.BackendLinkState
+import com.example.ui.model.BankayAppId
 import com.example.ui.model.BankayOsUiState
 import com.example.ui.model.DesktopDensity
+import com.example.ui.model.DualChannelMode
 import com.example.ui.model.HudAccent
 import com.example.ui.model.OsSettings
 import com.example.ui.theme.ArcCyanPrimary
@@ -85,6 +88,8 @@ fun SettingsModule(
     onStartLogin2Fa: (String, String) -> Unit,
     onCheckLogin2FaStatus: () -> Unit,
     onOpenHomePicker: () -> Unit,
+    onOpenBootMenu: () -> Unit,
+    onOpenApp: (BankayAppId) -> Unit,
     onClearFeedback: () -> Unit
 ) {
     val tokens = BankayTheme.tokens
@@ -239,7 +244,32 @@ fun SettingsModule(
                 }
 
                 HudPanelCard {
-                    HudSectionHeader(code = "UI-03", title = "Escritorio y movimiento")
+                    HudSectionHeader(code = "UI-03", title = "BANKAY JARVIS Frontend y escritorio")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "BANKAY JARVIS en el frontend",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = tokens.textPrimary
+                            )
+                            Text(
+                                text = "Reemplaza el escritorio clásico por la interfaz JARVIS (sidebar, topbar y panel de inicio).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tokens.textSecondary
+                            )
+                        }
+                        Switch(
+                            checked = state.settings.jarvisFrontendEnabled,
+                            onCheckedChange = { checked ->
+                                onUpdateSettings { it.copy(jarvisFrontendEnabled = checked) }
+                            },
+                            modifier = Modifier.testTag("settings_jarvis_fe_switch")
+                        )
+                    }
                     Text(
                         text = "Intensidad de rejilla HUD: ${(state.settings.gridIntensity * 100).toInt()}%",
                         style = MaterialTheme.typography.bodySmall,
@@ -293,6 +323,127 @@ fun SettingsModule(
                             )
                         }
                     }
+                }
+
+                // Native [bankay_boot_menu] / BANKAY JARVIS OS Boot Menu configuration
+                HudPanelCard(accentBorder = state.settings.bootMenuEnabled) {
+                    HudSectionHeader(
+                        code = "BOOT-03B",
+                        title = "Menú de arranque [bankay_boot_menu]",
+                        trailing = {
+                            HudStatusPill(
+                                label = if (state.settings.bootMenuEnabled) "ACTIVO" else "MANUAL",
+                                dotColor = if (state.settings.bootMenuEnabled) tokens.statusActive else tokens.statusIdle
+                            )
+                        }
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Mostrar menú de arranque al iniciar",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = tokens.textPrimary
+                            )
+                            Text(
+                                text = "Réplica nativa de BANKAY JARVIS OS (/bankay-os/) con cuenta regresiva y estado 8/8.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tokens.textSecondary
+                            )
+                        }
+                        Switch(
+                            checked = state.settings.bootMenuEnabled,
+                            onCheckedChange = { checked ->
+                                onUpdateSettings { it.copy(bootMenuEnabled = checked) }
+                            },
+                            modifier = Modifier.testTag("settings_boot_menu_switch")
+                        )
+                    }
+                    Text(
+                        text = "Tiempo de selección (segundos): ${state.settings.bootMenuTimeoutSeconds}s",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tokens.textSecondary
+                    )
+                    Slider(
+                        value = state.settings.bootMenuTimeoutSeconds.toFloat().coerceIn(5f, 120f),
+                        onValueChange = { value ->
+                            onUpdateSettings { it.copy(bootMenuTimeoutSeconds = value.toInt().coerceIn(5, 120)) }
+                        },
+                        valueRange = 5f..120f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = tokens.accent,
+                            activeTrackColor = tokens.accent
+                        ),
+                        modifier = Modifier.testTag("settings_boot_timeout_slider")
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(10, 15, 30, 60).forEach { seconds ->
+                            FilterChip(
+                                selected = state.settings.bootMenuTimeoutSeconds == seconds,
+                                onClick = {
+                                    onUpdateSettings { it.copy(bootMenuTimeoutSeconds = seconds) }
+                                },
+                                label = { Text("${seconds}s", style = MaterialTheme.typography.labelMedium) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = tokens.accent.copy(alpha = 0.22f),
+                                    selectedLabelColor = tokens.accentSoft
+                                ),
+                                modifier = Modifier.testTag("settings_boot_timeout_${seconds}")
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Entrada predeterminada",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tokens.textSecondary
+                    )
+                    val bootEntries = remember {
+                        listOf(
+                            BankayAppId.DESKTOP to "Escritorio BANKAY",
+                            BankayAppId.JARVIS_HUD to "JARVIS HUD",
+                            BankayAppId.OWN_AI_LOADER to "OwnAILoader",
+                            BankayAppId.MARKETPLACE to "Marketplace",
+                            BankayAppId.ERP to "ERP",
+                            BankayAppId.MARK85 to "MARK85"
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        bootEntries.forEach { (app, label) ->
+                            FilterChip(
+                                selected = state.settings.bootMenuDefaultApp == app,
+                                onClick = {
+                                    onUpdateSettings { it.copy(bootMenuDefaultApp = app) }
+                                },
+                                label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = tokens.accent.copy(alpha = 0.22f),
+                                    selectedLabelColor = tokens.accentSoft
+                                ),
+                                modifier = Modifier.testTag("settings_boot_default_${app.name.lowercase()}")
+                            )
+                        }
+                    }
+                    HudActionButton(
+                        label = "Probar menú de arranque ahora",
+                        icon = Icons.Outlined.PowerSettingsNew,
+                        onClick = onOpenBootMenu,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_open_boot_menu")
+                    )
                 }
 
                 // Real Android Home Launcher configuration card
@@ -522,7 +673,7 @@ fun SettingsModule(
                         onValueChange = { urlDraft = it },
                         singleLine = true,
                         label = { Text("URL base BANKAY") },
-                        placeholder = { Text("https://bankay.infinityfreeapp.com/bankay-os/") },
+                        placeholder = { Text("https://bankay.infinityfreeapp.com/") },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("settings_url_input"),
@@ -566,6 +717,67 @@ fun SettingsModule(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("settings_probe_url")
+                    )
+                }
+
+                // Dual Engine Card (OwnAILoader + Telegram Operations / Consumer)
+                HudPanelCard(accentBorder = state.settings.ownAiDualTelegramEnabled) {
+                    HudSectionHeader(
+                        code = "DUAL-06",
+                        title = "Motor Dual: OwnAILoader + Telegram",
+                        trailing = {
+                            HudStatusPill(
+                                label = if (state.settings.ownAiDualTelegramEnabled) "DUAL" else "LOCAL",
+                                dotColor = if (state.settings.ownAiDualTelegramEnabled) tokens.statusActive else tokens.accent
+                            )
+                        }
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Modo dual (Operaciones + Consumidor)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = tokens.textPrimary
+                            )
+                            Text(
+                                text = "Combina OwnAILoader / AI Operator Bridge con los bots de Telegram de operaciones y consumidor.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tokens.textSecondary
+                            )
+                        }
+                        Switch(
+                            checked = state.settings.ownAiDualTelegramEnabled,
+                            onCheckedChange = { checked ->
+                                onUpdateSettings { it.copy(ownAiDualTelegramEnabled = checked) }
+                            },
+                            modifier = Modifier.testTag("settings_dual_mode_switch")
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DualChannelMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = state.settings.dualChannelMode == mode,
+                                onClick = { onUpdateSettings { it.copy(dualChannelMode = mode) } },
+                                label = { Text(mode.label, style = MaterialTheme.typography.labelMedium) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = tokens.accent.copy(alpha = 0.22f),
+                                    selectedLabelColor = tokens.accentSoft
+                                ),
+                                modifier = Modifier.testTag("settings_channel_mode_${mode.name.lowercase()}")
+                            )
+                        }
+                    }
+                    HudActionButton(
+                        label = "Abrir OwnAILoader y Operator Bridge",
+                        icon = Icons.Outlined.Link,
+                        onClick = { onOpenApp(BankayAppId.OWN_AI_LOADER) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_open_ownai_bridge")
                     )
                 }
 

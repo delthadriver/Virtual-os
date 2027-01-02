@@ -8,14 +8,21 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
+import retrofit2.http.Path
+import retrofit2.http.Query
 
 /**
  * Contratos REST adicionales verificados directamente en el paquete
  * BANKAY-JARVIS-OS-LINUX-FUSION-MGC-1.5.2:
  *  - OwnAILoader.php
  *  - class-bankay-market-terminal.php
+ *  - class-bankay-market-exchange.php
  *  - class-bankay-market-countdown.php
  *  - class-bankay-market-intelligence-matchme.php
+ *  - class-bankay-fx-market-intelligence.php
+ *  - class-bankay-currency-fx-valuation.php
+ *  - market-competition/class-bankay-mce-rest.php
+ *  - class-bankay-jarvis-service-tree.php
  *  - erp-command-center/src/Http/RestController.php & WorkbenchController.php
  *  - class-bankay-role-integration.php
  *  - class-bankay-boot.php
@@ -23,6 +30,20 @@ import retrofit2.http.POST
  *  - class-autonomous-agent.php
  */
 interface BankayFusionGateway {
+
+    // --- JARVIS5 Dynamic Service Tree (plugins & capabilities discovery + execution) ---
+    @GET("wp-json/bankay/v1/jarvis-fe/tree")
+    suspend fun getServiceTree(
+        @Header("X-WP-Nonce") wpNonce: String? = null,
+        @Header("Authorization") authorization: String? = null
+    ): Response<ResponseBody>
+
+    @POST("wp-json/bankay/v1/jarvis-fe/run")
+    suspend fun runServiceCapability(
+        @Header("X-WP-Nonce") wpNonce: String? = null,
+        @Header("Authorization") authorization: String? = null,
+        @Body body: ServiceTreeRunRequest
+    ): Response<ResponseBody>
 
     // --- OwnAILoader ---
     @GET("wp-json/bankay/v1/own-ai/status")
@@ -34,9 +55,15 @@ interface BankayFusionGateway {
     @GET("wp-json/bankay/v1/jarvis-fe/own-ai")
     suspend fun getOwnAiDescriptor(): Response<OwnAiDescriptorDto>
 
-    // --- Market Terminal & Countdown & Orderbook (públicas) ---
+    // --- Market Terminal & Metrics & Product Detail & Countdown & Orderbook (públicas) ---
     @GET("wp-json/bankay/v1/market/terminal")
     suspend fun getMarketTerminal(): Response<MarketTerminalDto>
+
+    @GET("wp-json/bankay/v1/market/terminal/metrics")
+    suspend fun getMarketMetrics(): Response<ResponseBody>
+
+    @GET("wp-json/bankay/v1/market/terminal/product/{id}")
+    suspend fun getMarketProductDetail(@Path("id") productId: Int): Response<ResponseBody>
 
     @POST("wp-json/bankay/v1/market/terminal/refresh")
     suspend fun refreshMarketTerminal(): Response<ResponseBody>
@@ -45,14 +72,114 @@ interface BankayFusionGateway {
     suspend fun getMarketCountdownSummary(): Response<MarketCountdownResponse>
 
     @GET("wp-json/bankay/v1/market/orderbook/{id}")
-    suspend fun getOrderBook(@retrofit2.http.Path("id") productId: Int): Response<ResponseBody>
+    suspend fun getOrderBook(@Path("id") productId: Int): Response<ResponseBody>
 
-    // --- Market Intelligence MatchMe (requiere sesión) ---
+    // --- FX Market Intelligence & Valuation ---
+    @GET("wp-json/bankay/v1/fx/market")
+    suspend fun getFxMarket(@Query("currency") currency: String? = null): Response<ResponseBody>
+
+    @GET("wp-json/bankay/v1/fx/market/history")
+    suspend fun getFxHistory(@Query("currency") currency: String = "USD"): Response<ResponseBody>
+
+    @GET("wp-json/bankay/v1/fx/valuation")
+    suspend fun getFxValuation(
+        @Header("X-WP-Nonce") wpNonce: String? = null,
+        @Header("Authorization") authorization: String? = null
+    ): Response<ResponseBody>
+
+    // --- Market Exchange (Signals, Orders, Quotes, Trades) ---
+    @GET("wp-json/bankay/v1/market/signals")
+    suspend fun getMarketSignals(
+        @Query("direction") direction: String = "all",
+        @Query("limit") limit: Int = 20
+    ): Response<ResponseBody>
+
+    @GET("wp-json/bankay/v1/market/trades")
+    suspend fun getMarketTrades(
+        @Query("product_id") productId: Int = 0
+    ): Response<ResponseBody>
+
+    @GET("wp-json/bankay/v1/market/orders")
+    suspend fun getMarketOrders(
+        @Header("X-WP-Nonce") wpNonce: String? = null,
+        @Header("Authorization") authorization: String? = null
+    ): Response<ResponseBody>
+
+    @POST("wp-json/bankay/v1/market/orders")
+    suspend fun placeMarketOrder(
+        @Header("X-WP-Nonce") wpNonce: String? = null,
+        @Header("Authorization") authorization: String? = null,
+        @Body body: PlaceMarketOrderRequest
+    ): Response<ResponseBody>
+
+    @POST("wp-json/bankay/v1/market/orders/{id}/cancel")
+    suspend fun cancelMarketOrder(
+        @Header("X-WP-Nonce") wpNonce: String? = null,
+        @Header("Authorization") authorization: String? = null,
+        @Path("id") orderId: Int
+    ): Response<ResponseBody>
+
+    @POST("wp-json/bankay/v1/market/orders/{id}/extend")
+    suspend fun extendMarketOrder(
+        @Header("X-WP-Nonce") wpNonce: String? = null,
+        @Header("Authorization") authorization: String? = null,
+        @Path("id") orderId: Int
+    ): Response<ResponseBody>
+
+    @GET("wp-json/bankay/v1/market/quotes")
+    suspend fun getMarketQuotes(
+        @Header("X-WP-Nonce") wpNonce: String? = null,
+        @Header("Authorization") authorization: String? = null
+    ): Response<ResponseBody>
+
+    @POST("wp-json/bankay/v1/market/quotes/{id}/prepare")
+    suspend fun prepareMarketQuote(
+        @Header("X-WP-Nonce") wpNonce: String? = null,
+        @Header("Authorization") authorization: String? = null,
+        @Path("id") quoteId: Int
+    ): Response<ResponseBody>
+
+    @POST("wp-json/bankay/v1/market/trades/{id}/confirm")
+    suspend fun confirmMarketTrade(
+        @Header("X-WP-Nonce") wpNonce: String? = null,
+        @Header("Authorization") authorization: String? = null,
+        @Path("id") tradeId: Int
+    ): Response<ResponseBody>
+
+    // --- Market Intelligence MatchMe & Portfolio (requiere sesión) ---
     @GET("wp-json/bankay/v1/mi/matches")
     suspend fun getMiMatches(
         @Header("X-WP-Nonce") wpNonce: String? = null,
         @Header("Authorization") authorization: String? = null
     ): Response<ResponseBody>
+
+    @POST("wp-json/bankay/v1/mi/matches/{id}/accept")
+    suspend fun acceptMiMatch(
+        @Header("X-WP-Nonce") wpNonce: String? = null,
+        @Header("Authorization") authorization: String? = null,
+        @Path("id") matchId: Int
+    ): Response<ResponseBody>
+
+    @POST("wp-json/bankay/v1/mi/matches/{id}/complete")
+    suspend fun completeMiMatch(
+        @Header("X-WP-Nonce") wpNonce: String? = null,
+        @Header("Authorization") authorization: String? = null,
+        @Path("id") matchId: Int
+    ): Response<ResponseBody>
+
+    @GET("wp-json/bankay/v1/mi/portfolio/{user_id}")
+    suspend fun getMiPortfolio(
+        @Header("X-WP-Nonce") wpNonce: String? = null,
+        @Header("Authorization") authorization: String? = null,
+        @Path("user_id") userId: Int
+    ): Response<ResponseBody>
+
+    // --- Market Competition / Unified Live Status ---
+    @GET("wp-json/bankay/v1/market/unified-status")
+    suspend fun getMarketUnifiedStatus(): Response<ResponseBody>
+
+    @GET("wp-json/bankay/v1/market/live")
+    suspend fun getMarketLiveFeed(): Response<ResponseBody>
 
     // --- ERP Command Center (requiere sesión) ---
     @GET("wp-json/bankay-erp/v1/health")
@@ -247,6 +374,22 @@ data class AutonomousSkillRunRequest(
 @JsonClass(generateAdapter = true)
 data class AutonomousTokenRequest(
     @Json(name = "token") val token: String
+)
+
+@JsonClass(generateAdapter = true)
+data class ServiceTreeRunRequest(
+    @Json(name = "capability") val capability: String,
+    @Json(name = "input") val input: Map<String, String> = emptyMap(),
+    @Json(name = "confirmed") val confirmed: Boolean = false
+)
+
+@JsonClass(generateAdapter = true)
+data class PlaceMarketOrderRequest(
+    @Json(name = "product_id") val productId: Int,
+    @Json(name = "side") val side: String,
+    @Json(name = "price") val price: Double,
+    @Json(name = "quantity") val quantity: Double,
+    @Json(name = "variation_id") val variationId: Int = 0
 )
 
 /**

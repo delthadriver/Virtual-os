@@ -49,6 +49,7 @@ import com.example.ui.components.TelemetryMetricTile
 import com.example.ui.model.BackendLinkState
 import com.example.ui.model.BankayAppId
 import com.example.ui.model.BankayOsUiState
+import com.example.ui.model.DualChannelMode
 import com.example.ui.theme.BankayTheme
 
 @Composable
@@ -56,6 +57,15 @@ fun OwnAiLoaderModule(
     state: BankayOsUiState,
     onFetchCoreAiStatus: () -> Unit,
     onFetchNativeStatus: () -> Unit,
+    onFetchOwnAiConfig: () -> Unit,
+    onSaveOwnAiConfig: (Boolean) -> Unit,
+    onTestOwnAiPrompt: (String) -> Unit,
+    onFetchJarvisTasks: () -> Unit,
+    onFetchAiBridgeContext: () -> Unit,
+    onLinkTelegramViaBridge: (String) -> Unit,
+    onCallAiOperatorBridge: (route: String, action: String, message: String, bearerTokenRam: String?, callbackData: String?) -> Unit,
+    onDispatchUnifiedContract: (capability: String, rawInputJson: String) -> Unit,
+    onSwitchDualMode: (DualChannelMode) -> Unit,
     onToggleLiveMode: () -> Unit,
     onToggleFreeHandMode: () -> Unit,
     onStopVoice: () -> Unit,
@@ -69,6 +79,7 @@ fun OwnAiLoaderModule(
     val healthOk = state.backendLinkState is BackendLinkState.Reachable
     val isReady = state.canSendJarvisChat || fusion.ownAiNative?.ready == true
     var pendingAudioAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var bearerTokenRam by remember { mutableStateOf("") }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -336,6 +347,44 @@ fun OwnAiLoaderModule(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("ownai_open_settings")
+        )
+
+        OwnAiConfigAndTestCard(
+            state = state,
+            onFetchConfig = onFetchOwnAiConfig,
+            onSaveConfig = onSaveOwnAiConfig,
+            onTestPrompt = onTestOwnAiPrompt
+        )
+
+        AiOperatorBridgeCard(
+            state = state,
+            bearerTokenRam = bearerTokenRam,
+            onBearerTokenChange = { bearerTokenRam = it },
+            onCallOperator = { route, action, message, token ->
+                onCallAiOperatorBridge(route, action, message, token, null)
+            }
+        )
+
+        TelegramCallbackAgentsCard(
+            state = state,
+            bearerTokenRam = bearerTokenRam,
+            onCallOperatorCallback = { route, callbackData, message, token ->
+                onCallAiOperatorBridge(route, "callback", message, token, callbackData)
+            },
+            onDispatchUnified = onDispatchUnifiedContract
+        )
+
+        DualTelegramAndBridgeCard(
+            state = state,
+            onSwitchDualMode = onSwitchDualMode,
+            onFetchBridgeContext = onFetchAiBridgeContext,
+            onLinkTelegram = onLinkTelegramViaBridge,
+            onOpenApp = onOpenApp
+        )
+
+        DokanOwnAiTasksCard(
+            state = state,
+            onFetchTasks = onFetchJarvisTasks
         )
 
         Spacer(modifier = Modifier.height(16.dp))

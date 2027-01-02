@@ -34,15 +34,15 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
+import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -77,7 +77,11 @@ import com.example.ui.theme.BankayTheme
 @Composable
 fun BankayTopStatusBar(
     state: BankayOsUiState,
-    onOpenNotifications: () -> Unit,
+    onToggleSidebar: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onToggleDualMode: () -> Unit,
+    onOpenOrders: () -> Unit,
+    onOpenServices: () -> Unit,
     onOpenCore: () -> Unit,
     onLockSession: () -> Unit,
     modifier: Modifier = Modifier
@@ -91,98 +95,159 @@ fun BankayTopStatusBar(
         BackendLinkState.Unconfigured -> tokens.statusWarning
     }
     val linkShort = when (state.backendLinkState) {
-        is BackendLinkState.Reachable -> "HTTP OK"
-        is BackendLinkState.Checking -> "VERIF..."
+        is BackendLinkState.Reachable -> "ONLINE"
+        is BackendLinkState.Checking -> "SYNC..."
         is BackendLinkState.Ready -> "LISTO"
         is BackendLinkState.Unreachable -> "OFFLINE"
         BackendLinkState.Unconfigured -> "NO LINK"
     }
+    val ordersCount = state.ecosystem.storeOrders.size
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = tokens.chromeBar,
+        color = if (state.settings.jarvisFrontendEnabled) Color(0xFF0A1122) else tokens.chromeBar,
         tonalElevation = 0.dp
     ) {
         Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
-                    .padding(horizontal = 8.dp),
+                    .height(54.dp)
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // Brand + Core link badge
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { onOpenCore() }
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                        .testTag("statusbar_core_button"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                IconButton(
+                    onClick = onToggleSidebar,
+                    modifier = Modifier.testTag("topbar_sidebar_button")
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(tokens.accent)
+                    Icon(
+                        imageVector = Icons.Outlined.Menu,
+                        contentDescription = "Abrir menú lateral JARVIS",
+                        tint = tokens.textPrimary,
+                        modifier = Modifier.size(22.dp)
                     )
-                    Text(
-                        text = "BANKAY OS",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = tokens.textPrimary
-                    )
-                    HudStatusPill(label = linkShort, dotColor = linkColor)
                 }
 
-                // Right system controls
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = state.currentTimeLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = tokens.accentSoft,
-                        modifier = Modifier.padding(end = 4.dp)
-                    )
-                    IconButton(
-                        onClick = onOpenNotifications,
-                        modifier = Modifier.testTag("statusbar_notifications_button")
+                if (state.settings.jarvisFrontendEnabled) {
+                    // Compact bk-search pill
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF111C33))
+                            .border(1.dp, tokens.hairline.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+                            .clickable { onOpenSearch() }
+                            .padding(horizontal = 10.dp, vertical = 10.dp)
+                            .testTag("topbar_search_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        BadgedBox(
-                            badge = {
-                                if (state.unreadNotificationsCount > 0) {
-                                    Badge(
-                                        containerColor = tokens.statusWarning,
-                                        contentColor = Color.Black
-                                    ) {
-                                        Text(
-                                            text = state.unreadNotificationsCount.coerceAtMost(9).toString(),
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                    }
-                                }
-                            }
-                        ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = "Buscar módulos",
+                            tint = tokens.textMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Buscar...",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = tokens.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        HudStatusPill(label = linkShort, dotColor = linkColor)
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onOpenCore() }
+                            .padding(horizontal = 8.dp, vertical = 8.dp)
+                            .testTag("statusbar_core_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(tokens.accent)
+                        )
+                        Text(
+                            text = "BANKAY OS",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = tokens.textPrimary
+                        )
+                        HudStatusPill(label = linkShort, dotColor = linkColor)
+                    }
+                }
+
+                // Dual channel mode pill (OPS / CONS)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(tokens.accent.copy(alpha = 0.14f))
+                        .border(1.dp, tokens.accent.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                        .clickable { onToggleDualMode() }
+                        .padding(horizontal = 8.dp, vertical = 10.dp)
+                        .testTag("topbar_dual_mode_chip"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = state.settings.dualChannelMode.shortLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tokens.accentSoft
+                    )
+                }
+
+                if (state.settings.jarvisFrontendEnabled && ordersCount > 0) {
+                    IconButton(
+                        onClick = onOpenOrders,
+                        modifier = Modifier.testTag("topbar_orders_button")
+                    ) {
+                        Box(contentAlignment = Alignment.TopEnd) {
                             Icon(
-                                imageVector = Icons.Outlined.Notifications,
-                                contentDescription = stringResource(R.string.cd_notifications),
+                                imageVector = Icons.Outlined.ShoppingBag,
+                                contentDescription = "Pedidos",
                                 tint = tokens.textPrimary,
                                 modifier = Modifier.size(20.dp)
                             )
-                        }
-                    }
-                    if (state.settings.privacyOverlayEnabled) {
-                        IconButton(
-                            onClick = onLockSession,
-                            modifier = Modifier.testTag("statusbar_lock_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Lock,
-                                contentDescription = stringResource(R.string.cd_lock_screen),
-                                tint = tokens.textSecondary,
-                                modifier = Modifier.size(19.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(tokens.statusActive)
                             )
                         }
+                    }
+                } else {
+                    IconButton(
+                        onClick = onOpenServices,
+                        modifier = Modifier.testTag("statusbar_services_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AccountTree,
+                            contentDescription = stringResource(R.string.cd_services_tree),
+                            tint = tokens.textPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                if (state.settings.privacyOverlayEnabled) {
+                    IconButton(
+                        onClick = onLockSession,
+                        modifier = Modifier.testTag("statusbar_lock_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Lock,
+                            contentDescription = stringResource(R.string.cd_lock_screen),
+                            tint = tokens.textSecondary,
+                            modifier = Modifier.size(19.dp)
+                        )
                     }
                 }
             }
@@ -203,8 +268,8 @@ fun BankayBottomDock(
         listOf(
             BankayAppId.DESKTOP,
             BankayAppId.JARVIS_HUD,
-            BankayAppId.MARK85,
-            BankayAppId.CORE
+            BankayAppId.MARKETPLACE,
+            BankayAppId.MARK85
         )
     }
 
