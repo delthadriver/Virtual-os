@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.map
 
 private val Context.bankayDataStore by preferencesDataStore(name = "bankay_os_preferences")
 
-const val BANKAY_DEFAULT_SERVER_URL = "https://bankay.infinityfreeapp.com/"
+const val BANKAY_DEFAULT_SERVER_URL = "https://bankay.infinityfreeapp.com/bankay-os/"
 
 class BankayPreferencesRepository(private val context: Context) {
 

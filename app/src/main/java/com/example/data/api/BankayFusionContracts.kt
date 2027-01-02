@@ -34,7 +34,7 @@ interface BankayFusionGateway {
     @GET("wp-json/bankay/v1/jarvis-fe/own-ai")
     suspend fun getOwnAiDescriptor(): Response<OwnAiDescriptorDto>
 
-    // --- Market Terminal & Countdown (públicas) ---
+    // --- Market Terminal & Countdown & Orderbook (públicas) ---
     @GET("wp-json/bankay/v1/market/terminal")
     suspend fun getMarketTerminal(): Response<MarketTerminalDto>
 
@@ -43,6 +43,9 @@ interface BankayFusionGateway {
 
     @GET("wp-json/bankay/v1/market/countdown/summary")
     suspend fun getMarketCountdownSummary(): Response<MarketCountdownResponse>
+
+    @GET("wp-json/bankay/v1/market/orderbook/{id}")
+    suspend fun getOrderBook(@retrofit2.http.Path("id") productId: Int): Response<ResponseBody>
 
     // --- Market Intelligence MatchMe (requiere sesión) ---
     @GET("wp-json/bankay/v1/mi/matches")

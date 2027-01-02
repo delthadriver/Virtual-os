@@ -293,6 +293,7 @@ private fun ModuleContentRouter(
         BankayAppId.ERP -> ErpModule(
             state = state,
             onSyncErp = viewModel::fetchErpStatusAndDashboard,
+            onSendJarvisGoal = viewModel::sendAutonomousGoal,
             onOpenApp = viewModel::openApp
         )
         BankayAppId.CORE -> CoreModule(

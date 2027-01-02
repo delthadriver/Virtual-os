@@ -98,6 +98,16 @@ class BankayFusionRepository {
         }
     }
 
+    suspend fun fetchOrderBookRaw(
+        baseUrl: String,
+        requireTls: Boolean,
+        productId: Int
+    ): ApiCallResult<JSONObject> = fetchRawObject(
+        baseUrl = baseUrl,
+        requireTls = requireTls,
+        pathLabel = "/bankay/v1/market/orderbook/$productId"
+    ) { it.getOrderBook(productId) }
+
     suspend fun refreshMarketTerminal(
         baseUrl: String,
         requireTls: Boolean
@@ -534,6 +544,9 @@ class BankayFusionRepository {
                 return@withContext ApiCallResult.Failure(res.code(), "HTTP ${res.code()} en $pathLabel.")
             }
             val raw = res.body()?.string().orEmpty().trim()
+            if (raw.startsWith("<")) {
+                return@withContext ApiCallResult.Failure(res.code(), "El servidor devolvió HTML en $pathLabel (verifica la URL base o credenciales).")
+            }
             val obj = if (raw.startsWith("{")) JSONObject(raw) else JSONObject()
             ApiCallResult.Success(obj)
         } catch (e: Exception) {

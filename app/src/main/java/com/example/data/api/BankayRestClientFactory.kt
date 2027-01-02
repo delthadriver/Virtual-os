@@ -90,7 +90,7 @@ object BankayRestClientFactory {
             return UrlValidationResult.Invalid("No se ingresó una URL base.")
         }
         val parsed = trimmed.toHttpUrlOrNull()
-            ?: return UrlValidationResult.Invalid("Formato de URL no válido. Usa por ejemplo https://bankay.infinityfreeapp.com")
+            ?: return UrlValidationResult.Invalid("Formato de URL no válido. Usa por ejemplo https://bankay.infinityfreeapp.com/bankay-os/")
         if (requireTls && !parsed.isHttps) {
             return UrlValidationResult.Invalid("La política de seguridad exige HTTPS.")
         }

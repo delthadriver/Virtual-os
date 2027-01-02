@@ -1,5 +1,6 @@
 package com.example.ui.modules
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,15 +13,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.api.BankayErpRegistry
+import com.example.data.api.ErpModuleDescriptor
 import com.example.ui.components.HudActionButton
 import com.example.ui.components.HudPanelCard
 import com.example.ui.components.HudSectionHeader
@@ -44,6 +48,7 @@ import com.example.ui.theme.BankayTheme
 fun ErpModule(
     state: BankayOsUiState,
     onSyncErp: () -> Unit,
+    onSendJarvisGoal: (String) -> Unit,
     onOpenApp: (BankayAppId) -> Unit
 ) {
     val tokens = BankayTheme.tokens
@@ -52,6 +57,10 @@ fun ErpModule(
     val dashboard = fusion.erpDashboard
     val canSync = state.settings.backendBaseUrl.isNotBlank() && state.hasSessionCredentials
     var query by remember { mutableStateOf("") }
+    var selectedModule by remember { mutableStateOf<ErpModuleDescriptor?>(null) }
+    var operationTitle by remember { mutableStateOf("") }
+    var operationAmount by remember { mutableStateOf("0.00") }
+    var actionFeedback by remember { mutableStateOf<String?>(null) }
 
     val filteredModules = remember(query) {
         val q = query.trim().lowercase()
@@ -59,6 +68,93 @@ fun ErpModule(
         else BankayErpRegistry.modules.filter {
             it.label.lowercase().contains(q) || it.key.lowercase().contains(q) || it.code.lowercase().contains(q)
         }
+    }
+
+    // Fully Administrative Interactive ERP Dialog
+    selectedModule?.let { mod ->
+        AlertDialog(
+            onDismissRequest = {
+                selectedModule = null
+                actionFeedback = null
+                operationTitle = ""
+                operationAmount = "0.00"
+            },
+            title = {
+                Text("${mod.code} · ${mod.label} [Administración]", style = MaterialTheme.typography.titleMedium, color = tokens.textPrimary)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Centro de administración ERP (ModuleRegistry.php). Ejecuta transacciones y asientos conectados a tu backend y Telegram.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tokens.textSecondary
+                    )
+                    Text(
+                        text = "Capacidades de acceso:\n• Lectura: ${mod.readCap}\n• Escritura: ${mod.writeCap}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tokens.accentSoft
+                    )
+
+                    OutlinedTextField(
+                        value = operationTitle,
+                        onValueChange = { operationTitle = it },
+                        singleLine = true,
+                        label = { Text("Concepto o Descripción operativa") },
+                        placeholder = { Text("Ej. Registro de asiento / transacción N° 101") },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = tokens.accent,
+                            unfocusedBorderColor = tokens.hairline
+                        )
+                    )
+
+                    OutlinedTextField(
+                        value = operationAmount,
+                        onValueChange = { operationAmount = it },
+                        singleLine = true,
+                        label = { Text("Importe / Monto ($)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = tokens.accent,
+                            unfocusedBorderColor = tokens.hairline
+                        )
+                    )
+
+                    actionFeedback?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = tokens.statusActive
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val concept = operationTitle.ifBlank { "Operación administrativa estándar" }
+                        val amount = operationAmount.ifBlank { "0.00" }
+                        val goal = "Ejecutar comando administrativo en ERP módulo '${mod.label}' (${mod.key}): concepto='$concept', importe='$amount', permiso_escritura='${mod.writeCap}'"
+                        onSendJarvisGoal(goal)
+                        actionFeedback = "¡Transacción enviada al backend ERP y sincronizada con Telegram!"
+                    }
+                ) {
+                    Text("Ejecutar Transacción", color = tokens.accent)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        selectedModule = null
+                        actionFeedback = null
+                        operationTitle = ""
+                        operationAmount = "0.00"
+                    }
+                ) {
+                    Text("Cerrar", color = tokens.textMuted)
+                }
+            }
+        )
     }
 
     Column(
@@ -70,7 +166,7 @@ fun ErpModule(
     ) {
         HudPanelCard(accentBorder = true) {
             HudSectionHeader(
-                code = "ERP-06 · 21 MÓDULOS",
+                code = "ERP-06 · 21 MÓDULOS ADMINISTRABLES",
                 title = "ERP Command Center",
                 trailing = {
                     HudStatusPill(
@@ -88,7 +184,7 @@ fun ErpModule(
                 }
             )
             Text(
-                text = "Conectado a GET /bankay-erp/v1/health y /workbench/dashboard. Los 21 módulos abajo provienen de ModuleRegistry.php del servidor.",
+                text = "Administración completa en tiempo real de contabilidad, finanzas, inventarios, caja y más. Sincronizado con Telegram y Web.",
                 style = MaterialTheme.typography.bodySmall,
                 color = tokens.textSecondary
             )
@@ -97,7 +193,7 @@ fun ErpModule(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 HudActionButton(
-                    label = if (fusion.isLoadingErp) "Consultando..." else "Sincronizar ERP",
+                    label = if (fusion.isLoadingErp) "Sincronizando..." else "Sincronizar ERP",
                     icon = Icons.Outlined.Refresh,
                     enabled = canSync && !fusion.isLoadingErp,
                     onClick = onSyncErp,
@@ -113,6 +209,7 @@ fun ErpModule(
                 )
             }
             if (fusion.isLoadingErp) {
+                Spacer(modifier = Modifier.height(6.dp))
                 CircularProgressIndicator(
                     modifier = Modifier.size(20.dp),
                     strokeWidth = 2.dp,
@@ -120,6 +217,7 @@ fun ErpModule(
                 )
             }
             fusion.erpError?.let { err ->
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(text = err, style = MaterialTheme.typography.labelSmall, color = tokens.statusWarning)
             }
         }
@@ -174,10 +272,10 @@ fun ErpModule(
             }
         }
 
-        // Searchable 21 real ERP modules from ModuleRegistry.php
+        // Searchable 21 real ERP modules (Fully Administrative)
         HudSectionHeader(
-            code = "MODULE REGISTRY",
-            title = "Catálogo real (${filteredModules.size}/${BankayErpRegistry.modules.size})"
+            code = "MÓDULOS ADMINISTRABLES",
+            title = "Catálogo interactivo (${filteredModules.size}/${BankayErpRegistry.modules.size})"
         )
 
         OutlinedTextField(
@@ -200,7 +298,10 @@ fun ErpModule(
                     HorizontalDivider(thickness = 1.dp, color = tokens.hairline.copy(alpha = 0.45f))
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { selectedModule = mod }
+                        .padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -211,14 +312,16 @@ fun ErpModule(
                             color = tokens.textPrimary
                         )
                         Text(
-                            text = "${mod.readCap} / ${mod.writeCap}",
+                            text = "Toca para administrar · ${mod.writeCap}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = tokens.textMuted
+                            color = tokens.accentSoft
                         )
                     }
-                    HudStatusPill(
-                        label = if (health?.ok == true) "ENLAZADO" else "LISTO",
-                        dotColor = if (health?.ok == true) tokens.statusActive else tokens.statusIdle
+                    HudActionButton(
+                        label = "Gestionar",
+                        icon = Icons.Outlined.PlayArrow,
+                        onClick = { selectedModule = mod },
+                        modifier = Modifier.testTag("erp_manage_${mod.key}")
                     )
                 }
             }

@@ -522,7 +522,7 @@ fun SettingsModule(
                         onValueChange = { urlDraft = it },
                         singleLine = true,
                         label = { Text("URL base BANKAY") },
-                        placeholder = { Text("https://bankay.infinityfreeapp.com/") },
+                        placeholder = { Text("https://bankay.infinityfreeapp.com/bankay-os/") },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("settings_url_input"),

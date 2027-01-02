@@ -74,7 +74,7 @@ fun MarketplaceModule(
                 }
             )
             Text(
-                text = "Endpoints reales: GET /bankay/v1/market/terminal, /market/countdown/summary (públicos) y /mi/matches (con sesión).",
+                text = "Endpoints oficiales del código fuente: /wp-json/bankay/v1/market/terminal, /market/countdown/summary y /mi/matches.",
                 style = MaterialTheme.typography.bodySmall,
                 color = tokens.textSecondary
             )
@@ -102,6 +102,7 @@ fun MarketplaceModule(
                 )
             }
             if (fusion.isLoadingMarket) {
+                Spacer(modifier = Modifier.height(6.dp))
                 CircularProgressIndicator(
                     modifier = Modifier.size(20.dp),
                     strokeWidth = 2.dp,
@@ -109,6 +110,7 @@ fun MarketplaceModule(
                 )
             }
             fusion.marketError?.let { err ->
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(text = err, style = MaterialTheme.typography.labelSmall, color = tokens.statusWarning)
             }
         }
@@ -132,7 +134,7 @@ fun MarketplaceModule(
                         color = tokens.textPrimary
                     )
                     Text(
-                        text = "Configura la URL base de tu sitio BANKAY para leer datos reales del mercado. No se muestran precios ni órdenes ficticias.",
+                        text = "Configura la URL base de tu sitio BANKAY para leer datos reales del mercado.",
                         style = MaterialTheme.typography.bodySmall,
                         color = tokens.textSecondary,
                         textAlign = TextAlign.Center
@@ -160,6 +162,7 @@ fun MarketplaceModule(
                     TelemetryMetricTile("VENTANAS", cd.activeWindows.toString(), Modifier.weight(1f))
                 }
                 cd.earliestExpiresAt?.let { exp ->
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Próximo vencimiento: $exp",
                         style = MaterialTheme.typography.labelSmall,
@@ -188,6 +191,7 @@ fun MarketplaceModule(
                     HudSectionHeader(code = "SECTORES", title = "Actividad por categoría (${t.sectors.size})")
                     t.sectors.take(8).forEachIndexed { idx, s ->
                         if (idx > 0) HorizontalDivider(thickness = 1.dp, color = tokens.hairline.copy(alpha = 0.45f))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -221,8 +225,11 @@ fun MarketplaceModule(
                             m.deltaPct < -0.009 -> tokens.statusOffline
                             else -> tokens.textMuted
                         }
+                        Spacer(modifier = Modifier.height(4.dp))
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -260,6 +267,7 @@ fun MarketplaceModule(
                     )
                 }
             )
+            Spacer(modifier = Modifier.height(8.dp))
             HudActionButton(
                 label = "Consultar mis matches",
                 icon = Icons.Outlined.Handshake,
@@ -270,6 +278,7 @@ fun MarketplaceModule(
                     .testTag("market_fetch_matches")
             )
             if (fusion.marketMatchesLoaded && fusion.miMatches.isEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "No tienes matches activos en este momento.",
                     style = MaterialTheme.typography.bodySmall,
@@ -278,6 +287,7 @@ fun MarketplaceModule(
             } else {
                 fusion.miMatches.forEachIndexed { idx, match ->
                     if (idx > 0) HorizontalDivider(thickness = 1.dp, color = tokens.hairline.copy(alpha = 0.45f))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
